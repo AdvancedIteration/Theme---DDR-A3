@@ -1,0 +1,12 @@
+-- トータルリザルトの背景。中身はリザルトと同じものを読む。
+--
+-- IMPORTANT: 以前は ScreenEvaluationSummary background.redir(中身 "ScreenEvaluation background")
+--   だったが、**実機ログ 3 セッションでエンジンがこの画面の background を 1 度も
+--   読み込んでいなかった**(リザルトでは毎回 "Loading screen background" が出るのに、
+--   トータルでは 1 行も出ない)。redir が効いていない疑いがあるため実ファイルにした。
+--   これでも読み込まれないなら、エンジンがこの画面に背景レイヤーを持たせていないということ。
+--   切り分けは [GalaxyBG] のログが ScreenEvaluationSummary でも出るかで付く。
+--
+-- IMPORTANT: .redir と .lua を同居させてはいけない(前方一致で曖昧になり起動が止まる)。
+--   旧 .redir は 退避/DDR A3 unused EvaluationSummaryBG/ へ移動済み。
+return LoadActor(THEME:GetPathB("ScreenEvaluation", "background"), "ScreenEvaluationSummary");
