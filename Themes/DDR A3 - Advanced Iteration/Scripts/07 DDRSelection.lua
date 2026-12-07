@@ -1074,9 +1074,9 @@ end
 function DDRSelectionApplyForcedOptions(pn, quiet)
 	if not DDRSelectionOptionLock() then return false end
 	local ok = pcall(function()
-		-- Legacy native NoteField caches the stage skin while loading. Song/Current
-		-- changes alone do not switch its cached column renderers.
-		if type(DDRCompatSMFamily)=="function" and DDRCompatSMFamily() and type(ArrowTypePrefix)=="function" then
+		-- Native NoteField also loads the Stage skin on OutFox 0.4.19.
+		-- Force this transient layer on every engine; Preferred stays unchanged.
+		if type(ArrowTypePrefix)=="function" then
 			GAMESTATE:GetPlayerState(pn):GetPlayerOptions("ModsLevel_Stage"):NoteSkin(ArrowTypePrefix(1) .. "FLAT")
 		end
 		local po = GAMESTATE:GetPlayerState(pn):GetPlayerOptions("ModsLevel_Song")
