@@ -422,8 +422,8 @@ function OptionNumber()
 		end
 	end
 	if type(IsDanCourse) == "function" and IsDanCourse() then
-		-- 段位は制限が本体なのでフル項目は足さない(CONSTANT は従来どおり)。
-		return "Speed,Accel,Appearance" .. constant .. ",TurnDan,Hide,Scroll,NoteSkins,CutDan,FreezeDan,JumpDan,Visual,Risky"
+		-- Keep chart restrictions, but allow the same visual/background rows in ALL.
+		return "Speed,Accel,Appearance" .. constant .. ",TurnDan,Hide,Scroll,NoteSkins,CutDan,FreezeDan,JumpDan" .. full .. ",Visual,Risky"
 	end
 	return "Speed,Accel,Appearance" .. constant .. ",Turn,Hide,Scroll,NoteSkins,Cut,Freeze,Jump" .. full .. ",Visual,Risky"
 end
@@ -750,7 +750,7 @@ function CharacterReadPref(pn)
 	local isGuest, gv = GuestValue(pn, "Character")
 	if isGuest then val = gv end
 	if type(val) == "string" and val ~= "" then
-		if val == "Random" then return val end
+		if val == "Random" or val == "None" then return val end
 		if FILEMAN:DoesFileExist("/Characters/" .. val .. "/character.ini") then
 			return val
 		end

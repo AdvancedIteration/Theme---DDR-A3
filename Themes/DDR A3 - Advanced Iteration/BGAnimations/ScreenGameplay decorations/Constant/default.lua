@@ -75,10 +75,16 @@ end
 local function IsConstantPlayer(pn)
 	if not GAMESTATE:IsHumanPlayer(pn) then return false end
 	local forced = type(EncoreConstantForced) == "function" and EncoreConstantForced()
-	if not forced and type(IsConstantOptionEnabled) == "function" and not IsConstantOptionEnabled() then return false end
+	if not forced and type(IsConstantOptionEnabled) == "function" and not IsConstantOptionEnabled() then
+		Log("%s CONSTANT off: option row disabled", ToEnumShortString(pn));return false
+	end
 	local prof = PROFILEMAN:GetProfile(pn)
 	if not prof then return false end
-	if not ConstantReadPref(pn) then return false end
+	if not ConstantReadPref(pn) then
+		Log("%s CONSTANT off: effective setting=false cspeed=%s selectionLock=%s", ToEnumShortString(pn),
+			tostring(type(CSpeedActive)=="function" and CSpeedActive(pn)),
+			tostring(type(DDRSelectionOptionLock)=="function" and DDRSelectionOptionLock()));return false
+	end
 	-- APPEARANCE が HIDDEN / SUDDEN / STEALTH なら CONSTANT は使わない(Speed-Appearance と同じ判断)
 	if not forced and type(ConstantBlockedByAppearance) == "function" and ConstantBlockedByAppearance(pn) then
 		Log("%s CONSTANT off: APPEARANCE が HIDDEN / SUDDEN / STEALTH", ToEnumShortString(pn))
@@ -86,7 +92,9 @@ local function IsConstantPlayer(pn)
 	end
 	-- Speed-Appearance が Sudden を入れていないなら(コースの譜面指定で飛ばされた等)何もしない。
 	local mods = GAMESTATE:GetPlayerState(pn):GetPlayerOptionsString("ModsLevel_Preferred") or ""
-	return string.find(mods, "Sudden") ~= nil
+	local enabled=string.find(mods, "Sudden") ~= nil
+	if not enabled then Log("%s CONSTANT off: Preferred Sudden missing; mods=%s", ToEnumShortString(pn),mods) end
+	return enabled
 end
 
 -- 速度倍率込みのスクロール BPM。SpeedKill.lua と同じ判定順(CMod → MMod → XMod)。

@@ -1,2 +1,2 @@
--- Preparation is owned by ScreenSystemLayer; do not duplicate it or intercept title input.
-return Def.ActorFrame{}
+-- Native input/transition flow is preserved; only the accepted decision cue is routed.
+return DDRSideSound.TitleActor()

@@ -61,7 +61,7 @@ function A.Begin(screen,lead)
     state.ignoreUntil=GetTimeSinceStart()+0.3
     if not DDRPayJoin(target) then state.active=false;trace("join failed");return false end
     local timer=screen:GetChild("Timer");if timer then timer:pause() end
-    SOUND:PlayOnce(THEME:GetPathS("Common","start"))
+    DDRSideSound.Play("Common","start",lead)
     trace("begin keep="..tostring(lead).." target="..tostring(target).." id="..id)
     SCREENMAN:SetNewScreen("ScreenSelectProfile")
     return true

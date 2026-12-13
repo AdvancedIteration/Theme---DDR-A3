@@ -74,6 +74,7 @@ t[#t+1] = Def.ActorFrame{
 		local assistName = {}         -- ASSIST : [行 index] = 行名
 		local ASSIST = FLARE_FORCED_ASSIST_CHOICE or {}
 		local function FindRows()
+			DANCESTAGE_ROW_INDEX=nil
 			constIdx, msIdx, appIdx, gaugeIdx, assistIdx, assistName = nil, nil, nil, nil, {}, {}
 			for i = 0, 40 do
 				local ok, name = pcall(function() return screen:GetOptionRow(i):GetName() end)
@@ -82,6 +83,7 @@ t[#t+1] = Def.ActorFrame{
 				if name == "AppearancePlus" then appIdx = i end
 				if name == "ConstantMs" then msIdx = i end
 				if name == "Gauge" then gaugeIdx = i end
+				if name == "DanceStage" then DANCESTAGE_ROW_INDEX=i end
 				if ASSIST[name] ~= nil then
 					assistIdx[#assistIdx+1] = i
 					assistName[i] = name
@@ -296,6 +298,7 @@ t[#t+1] = Def.ActorFrame{
             MESSAGEMAN:Broadcast("LockedRowInvalid", {PlayerNumber=pn,RowIndex=index})
         end
         local function LockKind(pn,name)
+            if name=="Characters" and DanceStageNoneFocused(screen,pn) then return "character",true end
             if name=="ConstantMs" and IsMsLocked(pn) then return "ms",CONSTANT_LOCK_BUZZ end
             if name=="Constant" and IsAppearanceBlocking(pn) then return "constant",CONSTANT_LOCK_BUZZ end
             if ASSIST[name]~=nil and IsFlareLocked(pn) then return "assist",ASSIST_LOCK_BUZZ end

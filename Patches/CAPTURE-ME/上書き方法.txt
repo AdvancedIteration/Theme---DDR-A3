@@ -1,0 +1,2 @@
+﻿「(X) CAPTURE ME」フォルダを、ゲームのDanceStagesへ上書きしてください。
+LoaderA.luaとMovie1～3.mp4を置き換えます。

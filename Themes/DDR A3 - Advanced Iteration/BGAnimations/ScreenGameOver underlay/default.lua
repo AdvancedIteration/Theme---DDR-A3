@@ -6,6 +6,31 @@ else
 end
 
 return Def.ActorFrame{
+	Def.Actor{
+		Name='EndingConfirmSound',
+		OnCommand=function(s)s:queuecommand('Bind')end,
+		BindCommand=function(s)
+			local screen=SCREENMAN:GetTopScreen()
+			if not screen or screen:GetName()~='ScreenGameOver' then return end
+			s.screen=screen
+			s.input=function(event)
+				if event.type=='InputEventType_FirstPress' and event.GameButton=='Start'
+					and SCREENMAN:GetTopScreen()==screen and not screen:IsTransitioning() then
+					if not s.accepted then
+						s.accepted=true
+						DDRSideSound.PlayEntryConfirm('ScreenGameOver')
+						screen:PostScreenMessage('SM_BeginFadingOut',0)
+					end
+					return true
+				end
+				return false
+			end
+			screen:AddInputCallback(s.input)
+		end,
+		OffCommand=function(s)
+			if s.screen and s.input then pcall(function()s.screen:RemoveInputCallback(s.input)end)end
+		end,
+	},
 	--InitCommand=function(s) s:sleep(1) end,
 	LoadActor(THEME:GetPathS("ScreenGameOver","sound"))..{
 		OnCommand=cmd(queuecommand,"Play");

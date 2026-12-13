@@ -401,8 +401,10 @@ Branch = {
 			local okg, nxt = pcall(GuestHowToPlayStart)
 			if okg and type(nxt) == "string" then return nxt end
 		end
-		local musicScreen = (type(MusicOrLevelScreen) == "function") and MusicOrLevelScreen() or "ScreenSelectMusic"
-		if not TUTORIAL_ENABLE then return musicScreen end
+		local function musicScreen()
+			return (type(MusicOrLevelScreen) == "function") and MusicOrLevelScreen() or "ScreenSelectMusic"
+		end
+		if not TUTORIAL_ENABLE then return musicScreen() end
 		local ok, played = pcall(function()
 			local pn = GAMESTATE:GetMasterPlayerNumber()
 			if not PROFILEMAN:IsPersistentProfile(pn) then return nil end
@@ -416,7 +418,7 @@ Branch = {
 			end
 			Trace("[Tutorial] プレイ可能な HOW TO PLAY を開始できないため選曲へ")
 		end
-		return musicScreen
+		return musicScreen()
 	end,
 
 	AfterSummary = "ScreenProfileSaveSummary",

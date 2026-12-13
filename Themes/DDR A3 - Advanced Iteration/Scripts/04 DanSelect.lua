@@ -48,7 +48,7 @@ end
 -- (Course と Dan は下の CustomWheelItems が末尾に足す)
 -- エンジンTopGradesにはP1/P2派生が無いが、自前RankSortでは各側の個人記録を分ける。
 -- CatSelection = DDR SELECTION(SortOrder_Preferred。Other/SongManager PreferredSongs.txt の 7 フォルダ。→ docs/ddr-selection.md)
-CATEGORY_ITEMS = { "CatTitle", "CatGenre", "CatVersion", "CatPickup", "CatSelection", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel" }
+CATEGORY_ITEMS = { "CatTitle", "CatGenre", "CatVersion", "CatSelection", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatPickup" }
 
 -- 並び替えではなく画面遷移になる項目
 CATEGORY_SCREENS = {
@@ -250,10 +250,11 @@ function CustomWheelItems()
 	local opened = CATEGORY_OPENING or CurrentCategoryName() or EntryCategoryName()
 
 	for _, name in ipairs(CATEGORY_ITEMS) do
-		if name ~= opened and CanSelectCategory(name) then names[#names+1] = name end
+		if name ~= opened and name ~= "CatPickup" and CanSelectCategory(name) then names[#names+1] = name end
 	end
 	if CanSelectCategory("Course") then names[#names+1] = "Course" end
 	if CanSelectCategory("Dan")    then names[#names+1] = "Dan"    end
+	if opened ~= "CatPickup" and CanSelectCategory("CatPickup") then names[#names+1] = "CatPickup" end
 	-- 開いているカテゴリは最後 = 最初のフォルダの直上
 	if opened ~= nil and CanSelectCategory(opened) then names[#names+1] = opened end
 
@@ -376,7 +377,7 @@ end
 --   コース / 段位 は ScreenSelectLevel へ MODEMENU_PENDING を渡して移る)。エンジン内蔵の ModeMenu は使わない。
 MODEMENU_CUSTOM = true   -- false でエンジン内蔵の ModeMenu(旧経路)に戻す(切り分け用)
 MODEMENU_PENDING = nil   -- 別の画面から ScreenSelectLevel の ModeMenu へ移るときのカテゴリ名
-MODEMENU_ORDER = { "CatTitle", "CatGenre", "CatVersion", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatPickup", "CatSelection", "Course", "Dan" }
+MODEMENU_ORDER = { "CatTitle", "CatGenre", "CatVersion", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatSelection", "Course", "Dan", "CatPickup" }
 function ModeMenuNames()
 	local names = {}
 	for _, name in ipairs(MODEMENU_ORDER) do

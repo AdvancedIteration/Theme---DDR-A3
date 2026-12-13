@@ -57,8 +57,16 @@ end
 
 function DDRRandomAudioPreviewPath(song, defaultPath)
     if not song then return defaultPath end
-    local _, original = paths(song)
+    local _, original, random = paths(song)
+    if random and FILEMAN:DoesFileExist(random.."preview.wav") then return random.."preview.wav" end
     return original or defaultPath
+end
+
+function DDRRandomAudioPreviewStart(song)
+    if not song then return 0 end
+    local _, _, random = paths(song)
+    if random and FILEMAN:DoesFileExist(random.."preview.wav") then return 0 end
+    return song:GetSampleStart()
 end
 
 local function fallback(target, reason)
@@ -72,7 +80,7 @@ function DDRRandomAudioPrepare(song, top)
     local target, original, random = paths(song)
     if not target then return true end
     -- The native wheel must have a separate SSC #PREVIEW path before enabling swaps.
-    if top:GetName() == "ScreenSelectMusic" and pathOf(song:GetPreviewMusicPath()) ~= original then
+    if top:GetName() == "ScreenSelectMusic" and pathOf(song:GetPreviewMusicPath()) ~= DDRRandomAudioPreviewPath(song, original) then
         return fallback(target, "independent native preview not configured")
     end
     if read(target, 4) ~= "OggS" then return fallback(target, "fixed audio unavailable") end
@@ -116,7 +124,9 @@ function DDRRandomAudioPrepare(song, top)
         elseif r[1]=="alternate" then
             choice=previous[target..rule]=="original.ogg" and "alternate.ogg" or "original.ogg"
         elseif r[1]=="weight" and r[2]+r[3]>0 then
-            choice=math.random(r[2]+r[3])<=r[2] and "original.ogg" or "alternate.ogg"
+            local draw=math.random(r[2]+r[3])
+            choice=draw<=r[2] and "original.ogg" or "alternate.ogg"
+            Trace("[RandomAudio] rule="..rule.." weights="..r[2]..":"..r[3].." draw="..draw.." choice="..choice)
         else return fallback(target,"invalid managed audio rule") end
     else
         for i,name in ipairs(candidates) do

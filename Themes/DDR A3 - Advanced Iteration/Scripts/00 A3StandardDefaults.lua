@@ -47,6 +47,7 @@ local nativeDefaults = {
     ["TimingWindowAdd"] = "0.000000",
     ["AllowExtraStage"] = "0",
     ["VideoRenderers"] = "opengl",
+    ["Vsync"] = "1",
     ["FastLoad"] = "1",
     ["FastLoadAdditionalSongs"] = "1",
 }
@@ -73,7 +74,7 @@ local function initialize()
     if state == "done" then return end
     if state ~= "pending" then
         for _, name in ipairs(FILEMAN:GetDirListing(folder, false, false) or {}) do
-            if name:lower():match("%.cfg$") then return end
+            if name:lower():match("%.cfg$") and name~="VsyncInitialized.cfg" then return end
         end
         if not write(marker, "pending") then
             Trace("[A3StandardDefaults] Cannot create initialization marker")
@@ -87,6 +88,7 @@ local function initialize()
         end
     end
     for key, value in pairs(nativeDefaults) do
+        if key~="Vsync" or read(folder.."VsyncInitialized.cfg")~="done" then
         local ok, current = pcall(function() return PREFSMAN:GetPreference(key) end)
         if ok and current ~= nil then
             local target = value
@@ -102,6 +104,7 @@ local function initialize()
             local applied = pcall(function() PREFSMAN:SetPreference(key, target) end)
             if not applied then Trace("[A3StandardDefaults] Unsupported value: " .. key) end
         else Trace("[A3StandardDefaults] Unsupported preference: " .. key) end
+        end
     end
     local saved = pcall(function() PREFSMAN:SavePreferences() end)
     if not saved then
@@ -111,3 +114,18 @@ local function initialize()
     if write(marker, "done") then Trace("[A3StandardDefaults] Standard defaults initialized") end
 end
 initialize()
+
+-- Adopt the recommendation once, including existing installations. The marker
+-- also records explicit Manager choices, so an intentional OFF stays OFF.
+local vsyncMarker=folder.."VsyncInitialized.cfg"
+if read(vsyncMarker)~="done" then
+    local ok,current=pcall(function()return PREFSMAN:GetPreference("Vsync")end)
+    if ok and current~=nil then
+        local target=type(current)=="boolean" and true or (type(current)=="number" and 1 or "1")
+        local applied=pcall(function()
+            PREFSMAN:SetPreference("Vsync",target)
+            PREFSMAN:SavePreferences()
+        end)
+        if applied and write(vsyncMarker,"done") then Trace("[A3StandardDefaults] VSync default initialized") end
+    end
+end

@@ -1,3 +1,12 @@
+## Latest update: 2026-12-13
+
+**Code > Download ZIP** includes the current Theme in `Themes/DDR A3 - Advanced Iteration`, the bundled courses in `Courses`, and the CAPTURE ME overwrite patch in `Patches/CAPTURE-ME`.
+
+- Back up your existing Theme, then overlay the Theme folder into your game's Themes directory (`Appearance/Themes` on OutFox).
+- To apply the CAPTURE ME correction, follow [the overwrite patch instructions](Patches/CAPTURE-ME/README.md), or use Step Environment Manager's asset check.
+- The 18 DDR SELECTION gameplay background movies are omitted, as in the release package. Preserve your existing movies when updating.
+- Prepared release ZIPs are available from [Releases](https://github.com/AdvancedIteration/Theme---DDR-A3/releases/latest).
+
 ## DON'T USE THIS IN PUBLIC PLACES.
 
 - This theme is for home computers or personal non-profit cabinet use. If you use this theme in personal arcade cabinets, use a keyboard to have more control on it.

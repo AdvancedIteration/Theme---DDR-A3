@@ -56,26 +56,27 @@ starsGroup[#starsGroup+1] = LoadActor(Model().."nine")..{
 for i = 1, 9 do
 	local xPos = x_positions[i]
 
-	starsGroup[#starsGroup+1] = LoadActor("star")..{
+
+	starsGroup[#starsGroup+1] = DDRStarVisual(THEME:GetPathG("", "_shared/stars/star"))..{
+		Name = "StarFlash_" .. i,
+		InitCommand = function(s)
+			s:x(xPos)
+			 :zoom(1.12)
+			 :diffusealpha(1)
+			 :visible(false)
+			 :diffuseramp()
+			 :effectcolor1(color("1,.95,.025,.35"))
+			 :effectcolor2(color("1,.95,.025,.85"))
+			 :effectperiod(0.70)
+		end,
+	}
+	starsGroup[#starsGroup+1] = DDRStarVisual(THEME:GetPathG("", "_shared/stars/star"))..{
 		Name = "Star_" .. i,
 		InitCommand = function(s)
 			s:x(xPos):diffusealpha(1):visible(false)
 		end,
 	}
 
-	starsGroup[#starsGroup+1] = LoadActor("star")..{
-		Name = "StarFlash_" .. i,
-		InitCommand = function(s)
-			s:x(xPos)
-			 :blend(Blend.Add)
-			 :diffusealpha(1)
-			 :visible(false)
-			 :diffuseramp()
-			 :effectcolor1(color("1,1,1,0"))
-			 :effectcolor2(color("1,1,1,1"))
-			 :effectperiod(0.70)
-		end,
-	}
 end
 
 t[#t+1] = starsGroup

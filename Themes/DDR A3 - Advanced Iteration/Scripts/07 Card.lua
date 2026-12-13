@@ -277,7 +277,13 @@ function CardQueuePending(card, source)
 	end
 	CARD_PENDING_QUEUE[#CARD_PENDING_QUEUE+1] = {cardId=card.cardId, profileId=id, index=card.index, source=source, readerSide=card.readerSide}
 	CARD_PENDING = CARD_PENDING_QUEUE[1]
-	pcall(function() SOUND:PlayOnce(THEME:GetPathS("Login", "epass")) end)
+	local side=CardPreferredPlayer(id,card.readerSide)
+	for i=1,#CARD_PENDING_QUEUE-1 do
+		local prior=CARD_PENDING_QUEUE[i]
+		if prior.audioPlayer==side then side=side==PLAYER_1 and PLAYER_2 or PLAYER_1 end
+	end
+	CARD_PENDING_QUEUE[#CARD_PENDING_QUEUE].audioPlayer=side
+	DDRSideSound.Play("Login","epass",side)
 	CardTrace("保留パスを受付: " .. tostring(card.cardId) .. " source=" .. tostring(source) .. " count=" .. #CARD_PENDING_QUEUE)
 	CardRouteTrace("pending-enqueued", nil, "card=" .. tostring(card.cardId) .. " count=" .. #CARD_PENDING_QUEUE)
 	return true
@@ -355,7 +361,7 @@ function CardStartJoinSound(pn)
     local now=GetTimeSinceStart()
     if startJoinSoundAt[pn] and now-startJoinSoundAt[pn]<0.1 then return end
     startJoinSoundAt[pn]=now
-    SOUND:PlayOnce(THEME:GetPathS("Common","start"))
+    DDRSideSound.Play("Common","start",pn)
 end
 -- Transition:GetTweenTimeLeft is zero until that transition actually starts.
 function CardTitleOutgoing(top)

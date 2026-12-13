@@ -22,9 +22,12 @@ local mw = host and host:GetChild("MusicWheel")   -- コース/段位画面で�
 -- 「縦一列に重なる」不具合は ApplyCategorySort の「組み直されなかったら一覧を
 -- 呼ぶ前の順序へ戻す」で塞いであり、さらに**ソートが同じときはそもそも呼ばない**。
 local sortorders = {}
+local pickupVisible = false
 if type(CATEGORY_ITEMS) == "table" then
 	for _, name in ipairs(CATEGORY_ITEMS) do
-		if type(CanSelectCategory) ~= "function" or CanSelectCategory(name) then sortorders[#sortorders+1] = name end
+		if type(CanSelectCategory) ~= "function" or CanSelectCategory(name) then
+            if name == "CatPickup" then pickupVisible = true else sortorders[#sortorders+1] = name end
+        end
 	end
 end
 -- 今いる画面の項目(コース表示中の「コースから選ぶ」)も出す(2026-10-30 ユーザー指摘)。
@@ -39,6 +42,7 @@ for _, name in ipairs({ "Course", "Dan" }) do
 		sortorders[#sortorders+1] = name
 	end
 end
+if pickupVisible then sortorders[#sortorders+1] = "CatPickup" end
 local curIndex = 1;
 
 -- ---------------- 枠の位置・大きさ(Legacy 準拠。固定) ----------------

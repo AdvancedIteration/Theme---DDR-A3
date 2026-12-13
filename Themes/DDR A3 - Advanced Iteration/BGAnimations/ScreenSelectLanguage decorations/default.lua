@@ -102,6 +102,7 @@ local function input(event, param)
     end
 
     if event.type ~= "InputEventType_Release" then
+        local previousIndex = curIndex
         if  event.GameButton == "Start" then
             if leaving then
                 if type(CardRouteTrace) == "function" then CardRouteTrace("language-start-ignored-leaving", event) end
@@ -111,7 +112,7 @@ local function input(event, param)
             JoinIfNeeded(event.PlayerNumber)
             if type(CardRouteTrace) == "function" then CardRouteTrace("language-start-confirm", event) end
             SetUserPref("OptionRowLanguage",LangItems[curIndex])
-            SOUND:PlayOnce(THEME:GetPathS("common","start"))
+            DDRSideSound.Play("Common","start",event.PlayerNumber)
             Language()
             SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
         elseif event.GameButton == "Back" then
@@ -121,21 +122,17 @@ local function input(event, param)
             SOUND:StopMusic()
             SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToPrevScreen")
         elseif event.GameButton == "MenuRight" or event.GameButton == "MenuUp" then
-            if curIndex >= #LangItems then
-                curIndex = #LangItems
-            else
+            if not leaving and curIndex < #LangItems then
                 curIndex = curIndex+1
+                DDRSideSound.Play("ScreenTitleMenu","change",event.PlayerNumber)
             end
-            SOUND:PlayOnce(THEME:GetPathS("","ScreenTitleMenu change"))
         elseif event.GameButton == "MenuLeft" or event.GameButton == "MenuDown" then
-            if curIndex == 1 then
-                curIndex = 1
-            else
+            if not leaving and curIndex > 1 then
                 curIndex = curIndex-1
+                DDRSideSound.Play("ScreenTitleMenu","change",event.PlayerNumber)
             end
-            SOUND:PlayOnce(THEME:GetPathS("","ScreenTitleMenu change"))
         end
-        MESSAGEMAN:Broadcast("MoveScroller");
+        if curIndex ~= previousIndex then MESSAGEMAN:Broadcast("MoveScroller") end
     end
     return false
 end
@@ -153,7 +150,7 @@ t[#t+1] = Def.Actor{
         if leaving or GAMESTATE:IsEventMode() then return end
         leaving = true
         Trace("[SelectLanguage] タイムアウトで次へ進みます(言語 " .. tostring(LangItems[curIndex]) .. " は保存しない)")
-        SOUND:PlayOnce(THEME:GetPathS("common","start"))
+        DDRSideSound.Play("Common","start")
         SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
     end,
 }
@@ -161,7 +158,6 @@ t[#t+1] = Def.Actor{
 t[#t+1] = Def.ActorFrame{
     InitCommand=function(s) s:Center():queuecommand("Capture") end,
     CaptureCommand=function(s)
-        SOUND:PlayOnce(THEME:GetPathS("","ScreenTitleMenu change"))
 		SCREENMAN:GetTopScreen():AddInputCallback(input)
     end,
     Def.ActorFrame{

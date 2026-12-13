@@ -1051,21 +1051,22 @@ for i = 1, 9 do
 			end
 		end,
 		
-		LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
-			Name = "BaseSprite",
-			InitCommand = function(s) s:diffusealpha(1) end
-		},
-		LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+
+		DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
 			Name = "GlowSprite",
 			InitCommand = function(s)
-				s:blend(Blend.Add):diffusealpha(0)
+				s:zoom(1.12):diffuse(color("1,.95,.025,0"))
 			end,
 			StartGlowCommand = function(s)
 				s:stoptweening():linear(0.01):smooth(0.3):diffusealpha(1)
-				s:diffuseramp():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,1")):effectperiod(0.70)
+				s:diffuseramp():effectcolor1(color("1,.95,.025,.35")):effectcolor2(color("1,.95,.025,.85")):effectperiod(0.70)
 			end
 		},
 		
+		DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
+			Name = "BaseSprite",
+			InitCommand = function(s) s:diffusealpha(1) end
+		},
 		-- Extra Star Special Layer --
 		-- 9 個そろった Extra 進出の演出。星の本体(ExtraSprite)と光の筋(ExtraFlash1/2)は
 		-- 同じ色を同じ順番・同じ間隔で移り変わる(2026-10-13。筋は以前は白一色だった)。
@@ -1078,7 +1079,7 @@ for i = 1, 9 do
 				s:visible(false)
 			end,
 			
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
 				Name = "ExtraSprite",
 				InitCommand = function(s)
 					s:diffusealpha(1)
@@ -1090,7 +1091,7 @@ for i = 1, 9 do
 					s:playcommand("StartShift")
 				end
 			},
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star"),true) .. {
 				Name = "ExtraCoreSprite",
 				InitCommand = function(s)
 					s:blend(Blend.Add):diffuse(color("1,1,1,0.85")):zoom(0.75)

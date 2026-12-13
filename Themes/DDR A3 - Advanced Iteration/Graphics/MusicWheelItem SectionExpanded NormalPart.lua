@@ -1,3 +1,4 @@
+local FolderBanner = assert(loadfile(THEME:GetPathG('', 'MusicWheelItem/BannerDef.lua')))()
 local EventBar = assert(loadfile(THEME:GetPathG('', 'MusicWheelItem/EventBar.lua')))()
 -- 3列グリッドの行揃え(食い込み対策)。詳細は Graphics/MusicWheelItem/GridPad.lua
 -- 展開中フォルダの最終行が 3 曲に満たないとき、この項目を足りない列数だけ
@@ -59,9 +60,31 @@ return Def.ActorFrame {
 			-- 捨てる。結果、フォーカスが 0.1 秒以内に通り過ぎた項目が拡大したまま残る
 			-- (上下同時押しでフォルダを閉じたときに隣のワイドバーが大きいまま、の正体)。
 			self:stoptweening();
-			self:zoom(params.HasFocus and 2.2 or 1.8);
+			self:zoom((params.HasFocus and 2.2 or 1.8) * (EventBar.Want(params) and FolderBanner.EVENT_SCALE or 1));
 			GridPad.Apply(self, params, "SectionExpanded", 0, 0);
 		end,
+		-- Retain the advertisement image briefly while the folder opens.
+		Def.Sprite{
+			Name="EventClosingBanner",
+			InitCommand=function(s) s:valign(0):visible(false) end,
+			SetCommand=function(s,p)
+				if not p or p.Index==nil then return end
+				s:stoptweening():visible(false):diffusealpha(0)
+				s.bannerPath = EventBar.Want(p) and FolderBanner.PathFor(p.Text) or nil
+				if not s.bannerPath then return end
+				if s.loaded~=s.bannerPath then s:Load(s.bannerPath);s.loaded=s.bannerPath end
+				local w=s:GetWidth()
+				s:zoom(w>0 and FolderBanner.BANNER_W/w or .5):y(FolderBanner.BANNER_TOP)
+			end,
+			EventFolderOpenPrepareCommand=function(s)
+				s:stoptweening():visible(s.bannerPath~=nil):diffusealpha(1)
+			end,
+			EventFolderOpenCommand=function(s,p)
+				s:stoptweening():linear(math.min(.10,p.Seconds)):diffusealpha(0):queuecommand("EventBannerHide")
+			end,
+			EventBannerHideCommand=function(s) s:visible(false) end,
+			EventFolderOpenCancelCommand=function(s) s:stoptweening():visible(false):diffusealpha(0) end,
+		};
 		Def.Sprite{
 			Texture=THEME:GetPathG("","MusicWheelItem/"..Model().."selected"),
             SetMessageCommand=function(s,p)
@@ -70,6 +93,21 @@ return Def.ActorFrame {
             end,
 			InitCommand=function(s) s:y(2):zoom(0.91) end,
 			WheelFlashCommand=function(s) GlowFlash(s) end,
+		};
+		-- Keep the selected gold header while its cyan open state fades in.
+		Def.Sprite{
+			Texture=THEME:GetPathG("","MusicWheelItem/"..Model().."normal"),
+			InitCommand=function(s) s:y(2):zoom(0.91):diffusealpha(0) end,
+			SetMessageCommand=function(s,p)
+				if not p or p.Index==nil then return end
+				EventBar.Apply(s,p,'normal')
+				s:stoptweening():diffusealpha(0)
+			end,
+			EventFolderOpenCancelCommand=function(s) s:stoptweening():diffusealpha(0) end,
+			EventFolderOpenPrepareCommand=function(s) s:stoptweening():diffusealpha(1) end,
+			EventFolderOpenCommand=function(s,p)
+				s:stoptweening():diffusealpha(1):linear(p.Seconds):diffusealpha(0)
+			end,
 		};
 		Def.Sprite{
 			Texture=THEME:GetPathG("","MusicWheelItem/"..Model().."flash"),
@@ -81,6 +119,11 @@ return Def.ActorFrame {
 		};
 		LoadFont("_dfghsgothic-w9 20px")..{
 			InitCommand=function(s) s:maxwidth(320):diffuse(Color.Black) end,
+			EventFolderOpenCancelCommand=function(s) s:finishtweening():diffuse(Color.Black) end,
+			EventFolderOpenPrepareCommand=function(s) s:finishtweening():diffuse(1,1,1,1) end,
+			EventFolderOpenCommand=function(s,p)
+				s:finishtweening():diffuse(1,1,1,1):linear(p.Seconds):diffuse(Color.Black)
+			end,
 			SetCommand=function(self,params)
 				-- IMPORTANT: stoptweening ではなく finishtweening(2026-09-23)。
 				-- 並び替え直後の WheelFlash(glow 1 → 0.3 秒で 0)の途中に Set が来ると、
@@ -98,7 +141,7 @@ return Def.ActorFrame {
 			InitCommand=function(s) s:x(-287):zoom(0.85) end, 
 			SetCommand=function(s,p) s:bounce():effectmagnitude(12,0,0):effectperiod(0.8)
 				if p.Index ~= nil then
-					s:visible(p.HasFocus):diffusealpha(1);
+					s:x(EventBar.CursorX(p,-1)):visible(p.HasFocus):diffusealpha(1);
 				end
 			end,
 			StartSelectingStepsMessageCommand=function(s) s:diffusealpha(0) end,
@@ -107,7 +150,7 @@ return Def.ActorFrame {
 			InitCommand=function(s) s:x(287):zoom(0.85):rotationy(180) end, 
 			SetCommand=function(s,p) s:bounce():effectmagnitude(-12,0,0):effectperiod(0.8)
 				if p.Index ~= nil then
-					s:visible(p.HasFocus):diffusealpha(1);
+					s:x(EventBar.CursorX(p,1)):visible(p.HasFocus):diffusealpha(1);
 				end
 			end,
 			StartSelectingStepsMessageCommand=function(s) s:diffusealpha(0) end,

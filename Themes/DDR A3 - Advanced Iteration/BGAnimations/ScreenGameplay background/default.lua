@@ -15,12 +15,13 @@ if movie then
 	return Def.ActorFrame{ Def.Quad{ InitCommand=function(s) s:FullScreen():diffuse(Color.Black) end } }
 end
 local loader
-if GetUserPref("OptionRowGameplayBackground")=='DanceStages' then
+if GetUserPref("OptionRowGameplayBackground")=='DanceStages' and not DanceStageDisabled() then
 	loader = "DanceStages"
 elseif GetUserPref("OptionRowGameplayBackground")=='SNCharacters' then
 	loader = "SNCharacters"
 else
 	loader = "Background"
+	DANCESTAGE_LOADED_STAGE="";DANCESTAGE_LOADED_SONG="";Listed={};Motion=nil
 end;
 
 -- コース / 段位で DanceStage を曲ごとに読み直す(2026-09-26 ユーザー指定。本家は曲ごとに背景が変わる)。

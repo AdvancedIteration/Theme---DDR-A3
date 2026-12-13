@@ -403,61 +403,36 @@ DDR_SELECTION_SAVED_ANNOUNCER = nil   -- 切り替える前のアナウンサー
 --   → 空は退避せず、**既定へ戻す**(下の DDRSELECTION_DEFAULT_ANNOUNCER)。
 DDRSELECTION_DEFAULT_ANNOUNCER = "DDR A"
 
-local function AnnouncerFallback()
-	local name = A3AnnouncerName(DDRSELECTION_DEFAULT_ANNOUNCER)
-	local ok = true
-	pcall(function()
-		if type(ANNOUNCER.DoesAnnouncerExist) == "function" then ok = ANNOUNCER:DoesAnnouncerExist(name) end
-	end)
-	if ok then return name end
-	return nil
-end
-
+local function AnnouncerFallback()return A3AnnouncerConfigured()end
 function DDRSelectionApplyAnnouncer()
-	local skin = DDRSelectionSkin()
-	local name = skin and DDRSELECTION_ANNOUNCER[skin]
-	if name then name = A3AnnouncerName(name) end
-	if not name then return false end
-	local ok, err = pcall(function()
-		if type(ANNOUNCER.DoesAnnouncerExist) == "function" and not ANNOUNCER:DoesAnnouncerExist(name) then
-			Log("アナウンサー '%s' が Announcers/ に無いので切り替えません", name)
-			return
-		end
-		local cur = ANNOUNCER:GetCurrentAnnouncer()
-		if cur == name then return end
-		if DDR_SELECTION_SAVED_ANNOUNCER == nil then
-			if type(cur) == "string" and cur ~= "" then
-				DDR_SELECTION_SAVED_ANNOUNCER = cur
-			else
-				-- 空(= 誰かが消音したまま)。そのまま戻すと永久に無音になるので既定へ
-				DDR_SELECTION_SAVED_ANNOUNCER = AnnouncerFallback()
-			end
-		end
-		ANNOUNCER:SetCurrentAnnouncer(name)
-		Log("アナウンサー %s -> %s", tostring(cur), name)
-	end)
-	if not ok then Log("アナウンサー切替の例外: %s", tostring(err)) end
-	return ok
+ if not A3AnnouncerEnabled()then return false end
+ local skin=DDRSelectionSkin()
+ if not skin and type(DDRSelectionActive)=='function' and not DDRSelectionActive()then return false end
+ local chosen=A3AnnouncerForSkin(skin)
+ if not chosen then return false end
+ local current=ANNOUNCER:GetCurrentAnnouncer()
+ if not current or current==''then current=AnnouncerFallback()end
+ if current==chosen then return false end
+ if DDR_SELECTION_SAVED_ANNOUNCER==nil then DDR_SELECTION_SAVED_ANNOUNCER=current end
+ ANNOUNCER:SetCurrentAnnouncer(chosen)
+ Log('アナウンサー %s -> %s',tostring(current),chosen)
+ return true
 end
-
 function DDRSelectionRestoreAnnouncer(where)
-	if DDR_SELECTION_SAVED_ANNOUNCER == nil then
-		-- 退避が無くても、アナウンサーが空のままなら既定へ戻す(消音したまま抜けた回の後始末)
-		local cur = nil
-		pcall(function() cur = ANNOUNCER:GetCurrentAnnouncer() end)
-		if type(cur) == "string" and cur ~= "" then return false end
-		local def = AnnouncerFallback()
-		if not def then return false end
-		local ok2 = pcall(function() ANNOUNCER:SetCurrentAnnouncer(def) end)
-		Log("アナウンサーが空だったので %s に戻しました(%s) ok=%s", def, tostring(where), tostring(ok2))
-		return ok2
-	end
-	local saved = DDR_SELECTION_SAVED_ANNOUNCER
-	DDR_SELECTION_SAVED_ANNOUNCER = nil
-	local ok, err = pcall(function() ANNOUNCER:SetCurrentAnnouncer(saved) end)
-	Log("アナウンサーを %s に戻しました(%s) ok=%s", saved, tostring(where), tostring(ok))
-	if not ok then Log("アナウンサー復帰の例外: %s", tostring(err)) end
-	return ok
+ if not A3AnnouncerEnabled()then
+  DDR_SELECTION_SAVED_ANNOUNCER=nil;ANNOUNCER:SetCurrentAnnouncer('');return true
+ end
+ local saved=DDR_SELECTION_SAVED_ANNOUNCER
+ DDR_SELECTION_SAVED_ANNOUNCER=nil
+ if not saved then
+  local current=ANNOUNCER:GetCurrentAnnouncer()
+  if current and current~=''then return false end
+  saved=AnnouncerFallback()
+ end
+ if not saved then return false end
+ ANNOUNCER:SetCurrentAnnouncer(saved)
+ Log('アナウンサーを %s に戻しました(%s)',saved,tostring(where))
+ return true
 end
 
 -- ---- ジャケット(2026-09-17) ----------------------------------------------
@@ -647,12 +622,17 @@ function DDRSelectionForceNormalGauge()
 	DDRSelectionDetect()
 	local active = DDR_SELECTION_ACTIVE
 	if not active then return false end
-	if not FlareMode then return false end
+	local extra = tonumber(ManualExtraStageLevel) or 0
+	if extra == 0 and GAMESTATE:IsExtraStage() then extra = GAMESTATE:IsExtraStage2() and 2 or 1 end
+	if not FlareMode and extra == 0 then return false end
 	local converted = false
 	for _, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
-		if FlareModeForPlayer(pn) then
-			GAMESTATE:ApplyPreferredModifiers(pn, "bar,failimmediate")
-			Log("フレアを NORMAL ゲージに変換 pn=%s skin=%s", tostring(pn), tostring(DDRSelectionSkin()))
+		local preferred = GAMESTATE:GetPlayerState(pn):GetPlayerOptions("ModsLevel_Preferred")
+		local flare = FlareMode and FlareModeForPlayer(pn)
+		if flare or (extra > 0 and preferred:LifeSetting() ~= "LifeType_Battery") then
+			local mod = extra >= 2 and "1 lives,battery,failimmediate" or extra == 1 and "4 lives,battery,failimmediate" or "bar,failimmediate"
+			GAMESTATE:ApplyPreferredModifiers(pn, mod)
+			Log("版スキンのゲージ制限 pn=%s skin=%s target=%s", tostring(pn), tostring(DDRSelectionSkin()), mod)
 			converted = true
 		end
 	end

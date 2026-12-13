@@ -76,23 +76,22 @@ if BuildStage then
 	
 ------- DANCESTAGE LOADER 1 -------
 
-t[#t+1] = LoadStageFile(StagesFolder..DanceStage.."/LoaderA.lua" )
+if type(DDRCaptureBlocked)=='function' and DDRCaptureBlocked(DanceStage) then
+ Trace('[CaptureSafety] unpatched 0.5.0: no-seek fallback')
+ t[#t+1]=LoadStageFile(THEME:GetPathB('', '_CaptureNoSeek'))
+else
+ t[#t+1] = LoadStageFile(StagesFolder..DanceStage.."/LoaderA.lua" )
+end
 
 -------------- CHARACTERS --------------
--- IMPORTANT: キャラクターは /Characters/DanceRepo/(共有のダンスモーション倉庫)が
--- 無いと 1 体も出せない。Characters.lua は DRoutines.lua を LoadActor し、
--- 各キャラの Def.Model も Bones=/Characters/DanceRepo/<性別> <モーション>.txt を
--- 要求する。無いまま読むと**起動を止めるダイアログ**になる(実機で確認)。
--- キャラクター素材を入れただけでは足りず、DanceRepo フォルダも必要。
--- 無ければステージだけ出してキャラは省略する(ログに理由を残す)。
-local DANCE_REPO_OK = FILEMAN:DoesFileExist("/Characters/DanceRepo/DRoutines.lua")
-if not DANCE_REPO_OK then
-	Trace("[Character] /Characters/DanceRepo/DRoutines.lua が無いためキャラクターを表示しません")
+-- Missing selectors/motions are handled per character, before native model load.
+local charactersWanted=GAMESTATE:IsDemonstration()
+for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+    if CharacterReadPref(pn)~="None" then charactersWanted=true end
 end
+if charactersWanted then t[#t+1]=LoadActor("Characters")
+else Listed={};Motion=nil end
 
-if DANCE_REPO_OK and (not (CharacterReadPref(PLAYER_1) == "None") or (CharacterReadPref(PLAYER_2) == "None")) then
-	t[#t+1] = LoadActor("Characters");
-end
 ------- DANCESTAGE LOADER 2 -------
 
 if FILEMAN:DoesFileExist(StagesFolder..DanceStage.."/LoaderB.lua") then
@@ -142,5 +141,16 @@ if stageMovieSync then t[#t+1]=stageMovieSync.Controller end
 
 -- 最後の子: On の間だけ "Lua 5.3" に見せていた _VERSION を戻す(上の OnCommand を参照)
 t[#t+1] = Def.Actor{ OnCommand=function() ShimVersion(false) end };
+
+-- Resolve this before native Models are constructed. A C++/driver exception
+-- during Draw cannot be recovered with pcall around LoadActor.
+if DDRCharacterMotions and DDRCharacterMotions.UnsafeScene then
+ local record=DDRCharacterMotions.UnsafeScene(t,DANCESTAGE_LOADED_STAGE)
+ if record then
+  Trace('[ModelSafety] normal background fallback stage='..record.stage..' motion='..record.motion..' crash='..record.stamp)
+  DANCESTAGE_LOADED_STAGE='';Listed={};Motion=nil
+  return Def.ActorFrame{Name='DanceStageRoot',LoadActor(THEME:GetPathB('ScreenGameplay','background/Background'))}
+ end
+end
 
 return t;

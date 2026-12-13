@@ -21,6 +21,7 @@ else
 end
 
 local screen = Var 'LoadingScreen'
+local clearCrowdPlayed = false
 
 -- DDR SELECTION(段階 9。2026-09-17): 版の CLEARED があれば A3 の out(ドア / BLUE / CLEARED / 音 / アナウンス)は出さない。
 -- 尺は版のファイルの中の Quad の sleep が決める(OutTransitionSeconds は使わない)。コースは元から inactive
@@ -45,7 +46,20 @@ if SKIN_OUT and screen ~= 'ScreenDemonstration' then
 	local def = LoadActor(SKIN_OUT)
 	if wait > 0 then DelayStartTransitioning(def, wait) end
 	Trace("[DDRSelection] CLEARED は版のもの: " .. SKIN_OUT .. " 待ち=" .. tostring(wait))
-	return Def.ActorFrame{ def }
+	return Def.ActorFrame{ def,
+        Def.Actor{
+            StartTransitioningMessageCommand=function(s)
+                local at=({['1st']=0,Extreme=1.05,SuperNOVA2=0,X2=2,['2014']=2})[skin] or 0
+                s:sleep(wait+at):queuecommand('SelectionCrowd')
+            end,
+            SelectionCrowdCommand=function()
+                if not clearCrowdPlayed and DDRGameplayAnnouncer then
+                    DDRGameplayAnnouncer.PlayClearSpeech()
+                    clearCrowdPlayed=DDRGameplayAnnouncer.PlayClearCrowd()
+                end
+            end
+        }
+    }
 end
 
 return Def.ActorFrame{ 
@@ -73,9 +87,14 @@ return Def.ActorFrame{
 		-- B-1 : EVENT MODE の閉店では CLEARED のアナウンスを鳴らさない(→ docs/legacy-diff.md)
 		PlayCommand=function(s)
 			if EveryoneFailed == true then return end
-			SOUND:PlayAnnouncer("stage sound X")
-			SOUND:PlayAnnouncer("stage sound SN")
-			SOUND:PlayAnnouncer("stage cleared")
+			if DDRGameplayAnnouncer then DDRGameplayAnnouncer.Speak("stage sound X",true) else SOUND:PlayAnnouncer("stage sound X") end
+			if DDRGameplayAnnouncer then DDRGameplayAnnouncer.Speak("stage sound SN",true) else SOUND:PlayAnnouncer("stage sound SN") end
+			if DDRGameplayAnnouncer and A3AnnouncerFamily(DDRGameplayAnnouncer.active and DDRGameplayAnnouncer.pack or ANNOUNCER:GetCurrentAnnouncer())then
+                DDRGameplayAnnouncer.PlayClearSpeech()
+            else SOUND:PlayAnnouncer("stage cleared") end
+			if not clearCrowdPlayed and DDRGameplayAnnouncer and DDRGameplayAnnouncer.PlayClearCrowd then
+				clearCrowdPlayed = DDRGameplayAnnouncer.PlayClearCrowd()
+			end
 		end,
 	};
 	LoadActor(loader); 

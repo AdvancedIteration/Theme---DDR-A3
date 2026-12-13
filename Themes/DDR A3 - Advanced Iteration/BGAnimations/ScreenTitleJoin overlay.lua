@@ -5,7 +5,7 @@ local function unbind()
     if screen and callback then pcall(function() screen:RemoveInputCallback(callback) end) end
     screen,callback=nil,nil
 end
-return Def.ActorFrame {
+local title=Def.ActorFrame {
     OnCommand=function(self)
         unbind();elapsed=0;leaving=false
         self:SetUpdateFunction(function(_,dt)
@@ -30,3 +30,5 @@ return Def.ActorFrame {
     end,
     OffCommand=function(self) self:SetUpdateFunction(nil);unbind() end,
 }
+
+return Def.ActorFrame{title,DDRSideSound.TitleActor()}

@@ -37,7 +37,26 @@
       "name": "DDR A",
       "aliases": [
         "DDR A",
-        "A"
+        "A",
+        "DDR X",
+        "X",
+        "DDR X (Version 2)",
+        "DDR X2",
+        "X2",
+        "DDR X3",
+        "X3",
+        "DDR X3 VS 2ndMIX",
+        "X3 VS 2ndMIX",
+        "DDR A20",
+        "A20",
+        "DDR A20 PLUS",
+        "A20 PLUS",
+        "DDR A3",
+        "A3",
+        "DDR 2013",
+        "2013",
+        "DDR 2014",
+        "2014"
       ],
       "required": [
         "ScreenSelectStyle intro",
@@ -92,7 +111,13 @@
       "name": "DDR Extreme",
       "aliases": [
         "DDR Extreme",
-        "Extreme"
+        "Extreme",
+        "Extreme2",
+        "DDR Extreme2",
+        "DDR Extreme 2",
+        "DDR SuperNOVA2",
+        "SuperNOVA2",
+        "SN2"
       ],
       "required": [
         "caution",

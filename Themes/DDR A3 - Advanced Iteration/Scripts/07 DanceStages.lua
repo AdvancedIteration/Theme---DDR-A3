@@ -8,7 +8,8 @@
 if ReadPrefFromFile("RMStage") == nil then WritePrefToFile("RMStage", "Random Movies") end
 
 function HasAnyCharacters(pn)
-	return GAMESTATE:IsPlayerEnabled(pn) and GAMESTATE:GetCharacter(pn):GetDisplayName() ~= "default"
+	local character=GAMESTATE:GetCharacter(pn)
+	return GAMESTATE:IsPlayerEnabled(pn) and character and character:GetDisplayName() ~= "default"
 end
 
 function AnyoneHasChar()
@@ -227,9 +228,12 @@ function GetAllCharacterNames()
     SortList(_chars,chars,"%(2nd%)")
     SortList(_chars,chars,"%(1st%)")
     ReFillList(_chars,chars)
-    table.remove(chars,IndexKey(chars,"DanceRepo"))
-    table.remove(chars,IndexKey(chars,"default"))
+    for i=#chars,1,-1 do
+        local name=chars[i]
+        if name=="DanceRepo" or name=="default" or name=="None" or not FILEMAN:DoesFileExist("/Characters/"..name.."/character.ini") then table.remove(chars,i) end
+    end
     table.insert(chars,1,"Random")
+    table.insert(chars,"None") -- Keep the saved value; display NONE at the right end.
     return chars
 end
 
@@ -351,8 +355,15 @@ end
 
 function GetAllDanceStagesNames()
     local DanceStagesList = {}
-    local _DanceStagesList = FILEMAN:GetDirListing("/DanceStages/", true, false)
-    table.remove(_DanceStagesList,IndexKey(_DanceStagesList,"StageMovies"))
+    local _DanceStagesList = {}
+    for _,name in ipairs(FILEMAN:GetDirListing("/DanceStages/", true, false) or {}) do
+        local key=name:lower()
+        -- "default" contains engine configuration, not a playable stage.
+        if key~="default" and key~="random" and key~="none" and key~="off" and key~="stagemovies"
+            and FILEMAN:DoesFileExist("/DanceStages/"..name.."/LoaderA.lua") then
+            _DanceStagesList[#_DanceStagesList+1]=name
+        end
+    end
     SortList(_DanceStagesList,DanceStagesList,"%(A%)")
     SortList(_DanceStagesList,DanceStagesList,"%(2014%)")
 	SortList(_DanceStagesList,DanceStagesList,"%(X2%)")
@@ -369,11 +380,13 @@ function GetAllDanceStagesNames()
     ReFillList(_DanceStagesList,DanceStagesList)
 	table.insert(DanceStagesList,1,"DEFAULT")
     table.insert(DanceStagesList,2,"RANDOM")
+    table.insert(DanceStagesList,"NONE")
     return DanceStagesList
 end
 
 function SelectDanceStage()
         local choiceListDS = GetAllDanceStagesNames()
+        DANCESTAGE_NONE_CHOICE=#choiceListDS-1
         local t = {
             Name = "DanceStage";
             LayoutType = "ShowAllInRow";
@@ -385,7 +398,10 @@ function SelectDanceStage()
             LoadSelections = 
             function(self, list, pn)
 				local DScfg = GetUserPref("SelectDanceStage") 
-                if DScfg == nil or tonumber(DScfg) then
+                if tostring(DScfg):upper()=="NONE" or tostring(DScfg):upper()=="OFF" then
+                    DScfg="NONE";SetUserPref("SelectDanceStage",DScfg)
+                end
+                if DScfg == nil or tonumber(DScfg) or not IndexKey(choiceListDS,DScfg) then
                     SetUserPref("SelectDanceStage","DEFAULT")
                 end
                 local DSLoad=GetUserPref("SelectDanceStage")
@@ -674,27 +690,52 @@ local function UsesStageMovies(stage)
 end
 
 function DSLoader()
+	if DanceStageDisabled() then return "NONE" end
 	local decision = DANCESTAGE_COURSE_LOAD_DECISION
 	if decision then return decision.plan.stage end
 	if GAMESTATE:IsDemonstration() or ReadPrefFromFile("SelectDanceStage") == nil then
 		return DanceStageSong()
 	end
 	local selection = GetUserPref("SelectDanceStage")
-	if not selection or selection == "DEFAULT" then return DanceStageSong() end
-	if selection ~= "RANDOM" then return selection end
+	if not selection or tostring(selection):upper() == "DEFAULT" then return DanceStageSong() end
+	if tostring(selection):upper() ~= "RANDOM" then
+        if type(selection)=="string" and not selection:find("/",1,true) and not selection:find("\\",1,true)
+            and FILEMAN:DoesFileExist("/DanceStages/"..selection.."/LoaderA.lua") then return selection end
+        Trace("[DanceStage] unavailable selection="..tostring(selection).."; using automatic stage")
+        return DanceStageSong()
+    end
 
 	-- Match the video filename convention used by the stage loaders.
 	local hasVideo = HasVideo()
 	local hasStageMovies = not hasVideo and HasStageMovies()
 	local candidates = {}
 	for _, stage in ipairs(GetAllDanceStagesNames()) do
-		if stage:lower() ~= "default" and stage ~= "RANDOM"
+		if stage:lower() ~= "default" and stage ~= "RANDOM" and stage ~= "NONE"
+            and not (type(DDRCaptureBlocked)=="function" and DDRCaptureBlocked(stage))
 			and (hasVideo or not IsVideoStageName(stage) or (hasStageMovies and UsesStageMovies(stage))) then
 			candidates[#candidates + 1] = stage
 		end
 	end
 	if #candidates == 0 then return DanceStageSong() end
 	return candidates[math.random(#candidates)]
+end
+
+-- NONE is a setting, never a stage directory. Accept OFF from external configs.
+function DanceStageDisabled()
+    local value=tostring(GetUserPref("SelectDanceStage") or ""):upper()
+    return value=="NONE" or value=="OFF"
+end
+
+-- Preview the stage row's live focus, while leaving the character focus and
+-- saved profile value untouched so removing NONE restores the exact choice.
+function DanceStageNoneFocused(screen,pn)
+    local index=DANCESTAGE_ROW_INDEX
+    if not screen or index==nil or DANCESTAGE_NONE_CHOICE==nil then return false end
+    local ok,disabled=pcall(function()
+        local row=screen:GetOptionRow(index)
+        return row:GetName()=="DanceStage" and row:GetChoiceInRowWithFocus(pn)==DANCESTAGE_NONE_CHOICE
+    end)
+    return ok and disabled or false
 end
 
 -- ステージ名が「中に曲の動画を貼るステージ」か(従来の VideoStage の判定をそのまま名前で行う)
@@ -726,6 +767,7 @@ function DanceStagePlanFor(song)
 		stage = "DEFAULT"
 	end
 	local video = IsVideoStageName(stage)
+	if stage=="NONE" then return {stage=stage,video=false,build=false,disabled=true} end
 	local hasBG = false
 	if song then pcall(function() hasBG = song:HasBGChanges() and true or false end) end
 	local build = (video and hasBG) or (not hasBG)
@@ -870,7 +912,7 @@ function CourseSongDecide(song)
 	local dir = song:GetSongDir()
 	local idx = -1
 	pcall(function() idx = GAMESTATE:GetCourseSongIndex() end)
-	local key = dir .. "#" .. tostring(idx)
+	local key = dir .. "#" .. tostring(idx) .. "#" .. tostring(GetUserPref("OptionRowGameplayBackground")) .. "#" .. tostring(GetUserPref("SelectDanceStage"))
 	if COURSE_DECIDE.key == key and COURSE_DECIDE.res then return COURSE_DECIDE.res end
 	local res = { plan = nil, takeover = nil, songBackgrounds = true }
 	if GetUserPref("OptionRowGameplayBackground") == 'DanceStages' and type(DanceStagePlanFor) == "function" then

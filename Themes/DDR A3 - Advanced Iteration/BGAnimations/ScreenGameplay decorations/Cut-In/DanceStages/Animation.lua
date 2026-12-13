@@ -24,10 +24,17 @@ local charCircles  = "/Characters/"..WhichRead(pn).."/Cut-In/Tex_0035.png";
 local charColor    = "/Characters/"..WhichRead(pn).."/Cut-In/Tex_0036.png";
 local charLight    = "/Characters/"..WhichRead(pn).."/Cut-In/Tex_0037.png";
 
+-- Partial character packs must not stop gameplay while loading optional art.
+for _,path in ipairs({charComboA,charComboB,charCombo100,charCircles,charColor,charLight}) do
+    if not FILEMAN:DoesFileExist(path) then Trace("[CharacterMotion] cut-in hidden missing="..path);return t end
+end
+
 t[#t+1] = Def.ActorFrame{
   ComboChangedMessageCommand=function(self, params)
     if params.Player ~= pn then return end
-    local tapsAndHolds = GAMESTATE:GetCurrentSteps(params.Player):GetRadarValues(params.Player)
+    local steps=GAMESTATE:GetCurrentSteps(params.Player)
+    if not steps then return end
+    local tapsAndHolds = steps:GetRadarValues(params.Player)
     	:GetValue('RadarCategory_TapsAndHolds')
     local CurCombo = params.PlayerStageStats:GetCurrentCombo()
     if CurCombo == 0 or CurCombo == params.OldCombo then

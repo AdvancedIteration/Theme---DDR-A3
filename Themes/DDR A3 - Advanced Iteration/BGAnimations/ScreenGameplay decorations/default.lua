@@ -3,9 +3,12 @@
 -- 含まれており、画面下部に意図しない表示が出てしまう(Another は使用していない)。
 -- 通常プレイでは従来どおり読み込む。
 if type(DDRStageBegin)=="function" and not GAMESTATE:IsDemonstration() then DDRStageBegin() end
+if DDRGameplayAnnouncer then DDRGameplayAnnouncer.Start() end
 local t = GAMESTATE:IsCourseMode() and Def.ActorFrame{} or LoadFallbackB()
 
 t[#t+1] = StatsEngine()
+if DDRGameplayAnnouncer then t[#t+1] = DDRGameplayAnnouncer.Actor() end
+if DDRGameplayPerformance then t[#t+1] = DDRGameplayPerformance.Actor() end
 
 -- Autoplay 監視。記録系(フレアクリア・段位合格・リーグ加点)を
 -- スコア対象の判定時に Autoplay 中だったプレーでは残さない。
@@ -153,7 +156,9 @@ local function SaveAnnouncer(s)
 end
 local function RestoreAnnouncer(s)
     if s.savedAnnouncer == nil then return end
-    ANNOUNCER:SetCurrentAnnouncer(s.savedAnnouncer)
+    if DDRGameplayAnnouncer and DDRGameplayAnnouncer.active then
+        DDRGameplayAnnouncer.pack=s.savedAnnouncer
+    else ANNOUNCER:SetCurrentAnnouncer(s.savedAnnouncer) end
     s.savedAnnouncer = nil
 end
 t[#t+1] = Def.ActorFrame {
@@ -188,7 +193,7 @@ t[#t+1] = Def.ActorFrame {
                 end
                 Trace("[DDR1stReady] no direct audio found; native fallback")
             end
-            SOUND:PlayAnnouncer('gameplay ready') end,
+            (DDRGameplayAnnouncer and DDRGameplayAnnouncer.Speak or function(scene) SOUND:PlayAnnouncer(scene) end)('gameplay ready',true) end,
         -- 保険: READY まで到達しなかった(失敗 / 中断 / 早期終了)ときもここで必ず戻す
         OffCommand=function(s) RestoreAnnouncer(s) end,
     },
@@ -445,17 +450,46 @@ if ((type(LCYLRescueArmed) == "function" and LCYLRescueArmed()) or GUEST_HTP_ON)
             InitCommand=function(s)
                 local song = GAMESTATE:GetCurrentSong()
                 local last = song and song:GetLastSecond() or nil
+                local videoSeconds
+                if type(LessonByDJMovie)=='function'and type(VideoDurationSeconds)=='function'then
+                    local path=LessonByDJMovie()
+                    if path then videoSeconds=VideoDurationSeconds(path)end
+                end
+                local endConfigured,deferredEnd=false,false
                 s:SetUpdateFunction(function()
                     if skipDone or not last then return end
+                    local top = SCREENMAN:GetTopScreen()
+                    if not top or top:GetName()~='ScreenGameplay'then return end
+                    if not endConfigured then
+                        endConfigured=true
+                        if videoSeconds and type(top.SetCustomLastSecond)=='function'then
+                            local ok=pcall(function()top:SetCustomLastSecond(videoSeconds+1)end)
+                            deferredEnd=ok
+                        end
+                    end
                     local sec = 0
                     pcall(function() sec = GAMESTATE:GetSongPosition():GetMusicSeconds() end)
+                    if deferredEnd then
+                        local closedAt=videoSeconds-GUEST_HOWTOPLAY_END_BEFORE_VIDEO
+                        local closeAt=closedAt-GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS
+                        if sec<closeAt then return end
+                        if not GUEST_HTP.preclosing then
+                            GUEST_HTP.ended,GUEST_HTP.preclosing,GUEST_HTP.endWait=true,true,0
+                            GUEST_HTP.doorClosedAt=math.max(closedAt,sec+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS)
+                            MESSAGEMAN:Broadcast('GuestHowToPlayDoorClose')
+                            Trace('[GuestHowToPlay] live movie door close music='..sec..' fullClose='..GUEST_HTP.doorClosedAt)
+                        end
+                        if sec<GUEST_HTP.doorClosedAt then return end
+                    elseif sec < last + (GUEST_HOWTOPLAY_END_AT or 0.02) then return end
                     -- エンジンは最後のノーツの約 0.15 秒後に曲を終わらせる(= 1 ステージに数え、リザルトへ)。
                     -- その前に抜ける。余韻は抜けた後の暗転(ScreenGameplay cancel.lua)で持つ
-                    if sec < last + (GUEST_HOWTOPLAY_END_AT or 0.02) then return end
-                    local top = SCREENMAN:GetTopScreen()
                     if not top or top:IsTransitioning() then return end
                     skipDone = true
-                    if type(GUEST_HTP) == "table" then GUEST_HTP.ended = true end   -- 抜けた後の暗転に余韻を置く
+                    if type(GUEST_HTP) == "table" then
+                        GUEST_HTP.ended = true
+                        if not deferredEnd then GUEST_HTP.endWait=GuestHowToPlayEndWait(sec,videoSeconds)end
+                        Trace('[GuestHowToPlay] natural ending music='..sec..' video='..tostring(videoSeconds)..' wait='..GUEST_HTP.endWait..' doorClosed='..(deferredEnd and GUEST_HTP.doorClosedAt or sec+GUEST_HTP.endWait+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS))
+                    end
                     local ok, err = pcall(function() top:begin_backing_out() end)
                     Trace("[GuestHowToPlay] 曲の終わりで抜ける ok=" .. tostring(ok) .. " " .. tostring(err or ""))
                 end)
@@ -477,6 +511,9 @@ if ((type(LCYLRescueArmed) == "function" and LCYLRescueArmed()) or GUEST_HTP_ON)
             OffCommand=function(s) s:stoptweening():linear(0.2):diffusealpha(0) end,
         },
     }
+    if GUEST_HTP_ON then
+        t[#t+1]=LoadActor(THEME:GetPathB('ScreenGameplay','cancel'),'natural-preclose')
+    end
 end
 -- CONSTANT(矢印の表示時間を一定に保つ)の毎フレーム処理。Speed-Appearance が Preferred に
 -- Sudden を入れた後に読む(InitCommand で Preferred の Sudden を見て有効化を決めるため)。
@@ -1078,7 +1115,7 @@ if GAMESTATE:IsCourseMode() and not GAMESTATE:IsDemonstration() then
                 s:stoptweening():sleep(BeginReadyDelay()):queuecommand('Play')
             end
         end,
-        PlayCommand=function(s) SOUND:PlayAnnouncer('gameplay ready') end,
+        PlayCommand=function(s) (DDRGameplayAnnouncer and DDRGameplayAnnouncer.Speak or function(scene) SOUND:PlayAnnouncer(scene) end)('gameplay ready',true) end,
     };
 
     -- 「2nd STAGE」「FINAL STAGE」等のアナウンス。
@@ -1094,7 +1131,8 @@ if GAMESTATE:IsCourseMode() and not GAMESTATE:IsDemonstration() then
             if course and curStage == course:GetEstimatedNumStages() then
                 stageName = 'stage final'
             end
-            SOUND:PlayAnnouncer(stageName)
+            if DDRGameplayAnnouncer then DDRGameplayAnnouncer.Speak(stageName,true) else SOUND:PlayAnnouncer(stageName) end
+            if DDRGameplayAnnouncer then DDRGameplayAnnouncer.PlayCourseStageCrowd() end
         end,
     };
 end

@@ -9,11 +9,20 @@
 GUEST_HOWTOPLAY_ENABLE = true
 GUEST_HOWTOPLAY_TITLE  = "Lesson by DJ"
 GUEST_HOWTOPLAY_END_AT   = 0.02  -- 最後のノーツから抜けるまで(秒)。0.15 を超えるとエンジンが先に曲を終わらせる
-GUEST_HOWTOPLAY_END_WAIT = 1.0   -- 抜けた後、暗転を始めるまでの余韻(秒。ScreenGameplay cancel.lua)
+GUEST_HOWTOPLAY_END_WAIT = 1.0   -- 動画の長さを取得できない場合の余韻(秒)
+GUEST_HOWTOPLAY_END_BEFORE_VIDEO = 0.5
+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS = 0.4
 
 GUEST_HTP = GUEST_HTP or {}
 
 local function Log(s) Trace("[GuestHowToPlay] " .. s) end
+
+function GuestHowToPlayEndWait(musicSeconds,videoSeconds)
+	if type(videoSeconds)~='number' or videoSeconds~=videoSeconds or videoSeconds<=0 or videoSeconds==math.huge then
+		return GUEST_HOWTOPLAY_END_WAIT
+	end
+	return math.max(0,videoSeconds-GUEST_HOWTOPLAY_END_BEFORE_VIDEO-GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS-musicSeconds)
+end
 
 function GuestHowToPlayReset(where)
 	if GUEST_HTP.state then Log("状態を戻す(" .. tostring(where) .. ") " .. tostring(GUEST_HTP.state)) end
@@ -62,6 +71,11 @@ function GuestHowToPlayStart(reason)
 	end)
 	if not ok then GUEST_HTP.state = "skip"; Log("曲を当てられない " .. tostring(err)); return nil end
 	GUEST_HTP.state = "armed"
+	GUEST_HTP.stages = {}
+	for _,pn in ipairs(GAMESTATE:GetHumanPlayers())do
+		local ok,left=pcall(function()return GAMESTATE:GetNumStagesLeft(pn)end)
+		if ok and type(left)=='number' then GUEST_HTP.stages[pn]=left end
+	end
 	GUEST_HTP.reason = profileFirstPlay and "profile-first-play" or "guest"
 	-- 2026-09-30 本家の流れ: CAUTION からステージ情報画面を通らずにプレイへ(ドアが開くとすぐ HOW TO PLAY。
 	-- ステージ名もアナウンサーも無し)。ステージ情報画面の in.lua がしていたノートスキンの準備もここで共用する
@@ -76,6 +90,17 @@ end
 function GuestHowToPlayBackOut()
 	if GUEST_HTP.backOut then return GUEST_HTP.backOut end
 	if not GuestHowToPlayArmed() then return nil end
+	-- Tutorial failure can zero native stage tokens before CancelStage refunds one.
+	-- Restore the pre-tutorial allowance, without consuming a paid stage.
+	for pn,want in pairs(GUEST_HTP.stages or {})do
+		if GAMESTATE:IsHumanPlayer(pn)then
+			local guard=0
+			while GAMESTATE:GetNumStagesLeft(pn)<want and guard<100 do
+				GAMESTATE:AddStageToPlayer(pn);guard=guard+1
+			end
+			Log('restore stages pn='..tostring(pn)..' want='..want..' left='..GAMESTATE:GetNumStagesLeft(pn))
+		end
+	end
 	GUEST_HTP.state = "done"
 	-- 一度旧MusicWheelを表示してからジャンルへ再ソートせず、目的の画面を先に確定する。
 	GUEST_HTP.backOut = (type(MusicOrLevelScreen) == "function") and MusicOrLevelScreen() or "ScreenSelectMusic"

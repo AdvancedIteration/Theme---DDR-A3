@@ -252,9 +252,8 @@ function DDRPayStylePanel()
             s:xy(x,y); s:SetDrawState{Mode="DrawMode_Triangles"}; s:SetVertices(vertices)
         end}
     end
-    local function sound(name,group)
-        local ok,p = pcall(function() return THEME:GetPathS(group or "",name,true) end)
-        if ok and p and p~="" then SOUND:PlayOnce(p) end
+    local function sound(name,group,pn)
+        DDRSideSound.Play(group or "",name,pn)
     end
     local rippleCache={}
     local function rippleVertices(phase)
@@ -390,7 +389,7 @@ function DDRPayStylePanel()
         return true
     end
     local function render(root)
-        if not selectedStyle then return end
+        if not selectedStyle or not paymentPanelActive then return end
         local reservedCoins,reservedPoints=totals()
         for i=1,2 do root:GetChild("FooterP"..i):visible(false) end
         for _,s in ipairs(slots) do
@@ -465,8 +464,15 @@ function DDRPayStylePanel()
             s.focus=s.cursor
             s.focusActive=s.active
             selection:GetChild("Error"):playcommand("PayText",{value=s.failure and s.failure~="coins" and s.failure~="funds" and text[s.failure] or ""})
-            local seconds=s.chosen and s.elapsed>=0.15 and math.max(0,RECEIPT_SECONDS-math.max(0,s.elapsed-CONFIRM_SECONDS)) or s.remaining
-            a:GetChild("Clock"):GetChild("ClockFace"):playcommand("TimerSeconds",{seconds=seconds})
+            local receiptClock=s.chosen and s.elapsed>=0.15 or false
+            local seconds=receiptClock and math.max(0,RECEIPT_SECONDS-math.max(0,s.elapsed-CONFIRM_SECONDS)) or s.remaining
+            a:GetChild("Clock"):GetChild("ClockFace"):playcommand("TimerSeconds",{seconds=seconds,reset=receiptClock~=s.receiptClock,warningAt=s.chosen and -1 or 10})
+            local tickSecond=math.ceil(seconds)
+            if not s.chosen and not s.closing and s.tickSecond~=nil and tickSecond~=s.tickSecond and tickSecond>=1 and tickSecond<=10 then
+                DDRSideSound.Play('MenuTimer','tick',s.pn)
+            end
+            s.tickSecond=tickSecond
+            s.receiptClock=receiptClock
         end
     end
     local updateSerial=0
@@ -527,7 +533,7 @@ function DDRPayStylePanel()
             survivor.chosen,survivor.closing,survivor.closed=false,false,false
             survivor.failure=reason
             root:GetChild(survivor.name):stoptweening():visible(true):zoomy(1):diffusealpha(1)
-            if reason=="coins" or reason=="funds" then sound("CursorError.ogg") end
+            if reason=="coins" or reason=="funds" then sound("CursorError.ogg",nil,survivor.pn) end
         end
         if not survivor.chosen then
             survivor.remaining=SELECT_SECONDS
@@ -544,8 +550,8 @@ function DDRPayStylePanel()
         local survivor
         for _,s in ipairs(slots) do if s~=slot and (s.chosen or manual) then survivor=s end end
         if not survivor then returnTitle(root,manual); return end
-        sound("_Screen Cancel.ogg")
-        sound("_swoosh out.ogg")
+        sound("_Screen Cancel.ogg",nil,slot.pn)
+        sound("_swoosh out.ogg",nil,slot.pn)
         beginClose(root,slot,FADE_SECONDS)
         pendingWithdrawal={slot=slot,survivor=survivor}
         leaving="withdraw"
@@ -553,8 +559,8 @@ function DDRPayStylePanel()
     end
     local function closeReceipt(root,slot,manual)
         if slot.closing or slot.closed or not slot.chosen then return end
-        if manual then sound("start","Common") end
-        sound("_swoosh out.ogg")
+        if manual then sound("start","Common",slot.pn) end
+        sound("_swoosh out.ogg",nil,slot.pn)
         beginClose(root,slot,0.15)
     end
     local function enter(root,style)
@@ -671,7 +677,36 @@ function DDRPayStylePanel()
                             end
                         end
                     end
-                    if style then enter(self,style)
+                    if style then
+                        local anyProfile=false
+                        for _,owner in ipairs({PLAYER_1,PLAYER_2})do
+                            if GAMESTATE:IsSideJoined(owner)and hasProfile(owner)then anyProfile=true end
+                        end
+                        if anyProfile then enter(self,style)
+                        else
+                            local price=costs(style)
+                            if not price or GAMESTATE:GetCoins()<price then
+                                sound('CursorError.ogg',nil,event.PlayerNumber or GAMESTATE:GetMasterPlayerNumber())
+                                Trace('[ArcadePay] guest credit declined style='..style)
+                                return true
+                            end
+                            selectedStyle=style;slots={}
+                            for i,owner in ipairs({PLAYER_1,PLAYER_2})do
+                                if GAMESTATE:IsSideJoined(owner)then slots[#slots+1]={pn=owner,name='P'..i,cursor=3,chosen=true}end
+                            end
+                            local ok,reason=settle()
+                            if not ok then
+                                selectedStyle=nil;slots={}
+                                sound('CursorError.ogg',nil,event.PlayerNumber or GAMESTATE:GetMasterPlayerNumber())
+                                Trace('[ArcadePay] guest credit declined '..tostring(reason))
+                                return true
+                            end
+                            DDRAdditionalLogin.LockPayment()
+                            leaving=true
+                            sound('start','Common',event.PlayerNumber or GAMESTATE:GetMasterPlayerNumber())
+                            screen:SetNextScreenName('ScreenCaution')
+                            screen:StartTransitioningScreen('SM_GoToNextScreen')
+                        end
                     else Trace("[ArcadePay] style cursor unavailable master="..tostring(GAMESTATE:GetMasterPlayerNumber())) end
                     return true
                 end
@@ -689,11 +724,11 @@ function DDRPayStylePanel()
                 local previousCursor=slot.cursor
                 refreshChoices(slot)
                 if key=="Start" and slot.active and previousCursor~=slot.cursor then
-                    sound("CursorError.ogg");render(self);return true
+                    sound("CursorError.ogg",nil,pn);render(self);return true
                 end
                 local direction=key=="MenuUp" or key=="Up" or key=="MenuLeft" or key=="Left" or key=="MenuDown" or key=="Down" or key=="MenuRight" or key=="Right"
                 if not slot.active then
-                    if direction then slot.active=true; sound("ScreenTitleMenu change.ogg"); render(self) end
+                    if direction then slot.active=true; sound("ScreenTitleMenu change.ogg",nil,pn); render(self) end
                     return true
                 end
                 if key=="MenuUp" or key=="Up" or key=="MenuLeft" or key=="Left" then
@@ -706,7 +741,7 @@ function DDRPayStylePanel()
                     slot.cursor=choices[index%#choices+1]
                 elseif key=="Start" then
                     if slot.cursor==4 then withdraw(self,slot,true) return true end
-                    if not canChoose(slot,slot.cursor) then sound("CursorError.ogg");render(self);return true end
+                    if not canChoose(slot,slot.cursor) then sound("CursorError.ogg",nil,pn);render(self);return true end
                     slot.chosen,slot.elapsed,slot.receiptOpened=true,0,false
                     -- Validate and reserve before starting a visual transition.
                     local c,p=totals()
@@ -719,10 +754,10 @@ function DDRPayStylePanel()
                     if failure then
                         self:GetChild(slot.name):stoptweening():zoomy(1):diffusealpha(1)
                         slot.chosen,slot.failure=false,failure
-                        if failure=="coins" or failure=="funds" then sound("CursorError.ogg") end
+                        if failure=="coins" or failure=="funds" then sound("CursorError.ogg",nil,pn) end
                         Trace("[ArcadePay] declined "..failure)
                     else
-                        sound("start","Common")
+                        sound("start","Common",pn)
                         if slot.cursor==3 then
                             -- CREDIT has no processing/payment receipt screen.
                             closeReceipt(self,slot,false)
@@ -738,7 +773,7 @@ function DDRPayStylePanel()
                     return true
                 else return true end
                 slot.failure=nil
-                sound("ScreenTitleMenu change.ogg")
+                sound("ScreenTitleMenu change.ogg",nil,pn)
                 render(self)
                 return true
             end
@@ -857,9 +892,12 @@ function DDRPayStylePanel()
                         -- including the first part of the receipt, without delaying the receipt.
                         slot.receiptOpened=true
                         a:stoptweening():zoomy(0):decelerate(0.15):zoomy(1)
-                        sound("_swoosh in.ogg")
+                        sound("_swoosh in.ogg",nil,slot.pn)
                         local panel=a:GetParent()
-                        panel:GetChild("PaseliSound"..slot.name):stop():play()
+                        local paymentSound=panel:GetChild("PaseliSound"..slot.name)
+                        paymentSound:stop()
+                        paymentSound:get():SetProperty("Pan",slot.pn==PLAYER_1 and -1 or 1)
+                        paymentSound:play()
                         render(panel)
                     end
                 end
@@ -893,7 +931,7 @@ function DDRPayStylePanel()
             x=(i==1 and 160 or 1110)+325,y=570,zoom=1.5,draworder=2000,hold=true,noVerify=true,inSeconds=0.04,outSeconds=0.04,
         })..{Name="PayConnectingP"..i,PayReceiptConnectCloseCommand=function(a) a:playcommand("ConnectClose") end}
         side[1]=contents
-        root[#root+1]=Def.Sound {Name="PaseliSoundP"..i,File=THEME:GetPathS("","Paseli.ogg"),Precache=true}
+        root[#root+1]=Def.Sound {Name="PaseliSoundP"..i,File=THEME:GetPathS("","Paseli.ogg"),Precache=true,SupportPan=true}
         root[#root+1]=label("FooterP"..i,"",i==1 and 16 or 1904,1056,22,300,
             i==1 and "HorizAlign_Left" or "HorizAlign_Right",WHITE)
     end

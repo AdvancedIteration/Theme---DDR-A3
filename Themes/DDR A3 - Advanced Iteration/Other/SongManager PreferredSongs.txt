@@ -6,71 +6,71 @@
 16 - DDR A\OurMemories
 
 ---[1998-2001] DanceDanceRevolution 1st - 5th
-03 - DDR 3rdMIX\AFTER THE GAME OF LOVE
-04 - DDR 4thMIX\B4U
-04 - DDR 4thMIX\BURNIN' THE FLOOR
 02 - DDR 2ndMIX\BRILLIANT 2U
-05 - DDR 5thMIX\STILL IN MY HEART
 01 - DDR 1st\TRIP MACHINE
 01 - DDR 1st\PARANOiA
-03 - DDR 3rdMIX\AFRONOVA
 02 - DDR 2ndMIX\PARANOiA MAX~DIRTY MIX~
+03 - DDR 3rdMIX\AFRONOVA
+03 - DDR 3rdMIX\AFTER THE GAME OF LOVE
+04 - DDR 4thMIX\BURNIN' THE FLOOR
+04 - DDR 4thMIX\B4U
+05 - DDR 5thMIX\STILL IN MY HEART
 
 ---[2001-2002] DDRMAX - DDR EXTREME
+06 - DDR MAX\MAX 300
+06 - DDR MAX\CANDY STAR
+07 - DDR MAX2\D2R
+07 - DDR MAX2\BREAK DOWN!
+07 - DDR MAX2\KAKUMEI
+08 - DDR EXTREME\DROP THE BOMB(SyS.F. Mix)
 08 - DDR EXTREME\GRADUATION
 08 - DDR EXTREME\bag
 08 - DDR EXTREME\1998
-07 - DDR MAX2\D2R
-08 - DDR EXTREME\DROP THE BOMB(SyS.F. Mix)
-07 - DDR MAX2\BREAK DOWN!
-07 - DDR MAX2\KAKUMEI
-06 - DDR MAX\CANDY STAR
-06 - DDR MAX\MAX 300
 
 ---[2006-2007] DDR SuperNOVA
-09 - DDR SuperNOVA\cachaca
-10 - DDR SuperNOVA2\Vem brincar
 09 - DDR SuperNOVA\Star Gate Heaven
-10 - DDR SuperNOVA2\Freeway Shuffle
-09 - DDR SuperNOVA\Hana Ranman -Flowers-
-10 - DDR SuperNOVA2\stealth
-10 - DDR SuperNOVA2\SUNKiSS DROP~Alison Side~
-09 - DDR SuperNOVA\Flow (True Style)
-10 - DDR SuperNOVA2\Arrabbiata
-10 - DDR SuperNOVA2\Pluto Relinquish
-09 - DDR SuperNOVA\CHAOS
 09 - DDR SuperNOVA\Fascination MAXX
+09 - DDR SuperNOVA\cachaca
+09 - DDR SuperNOVA\CHAOS
+09 - DDR SuperNOVA\Hana Ranman -Flowers-
+09 - DDR SuperNOVA\Flow (True Style)
+10 - DDR SuperNOVA2\Freeway Shuffle
+10 - DDR SuperNOVA2\Arrabbiata
+10 - DDR SuperNOVA2\Vem brincar
+10 - DDR SuperNOVA2\stealth
+10 - DDR SuperNOVA2\Pluto Relinquish
+10 - DDR SuperNOVA2\SUNKiSS DROP~Alison Side~
 
 ---[2008-2011] DDR X
-13 - DDR X3 VS 2ndMIX\LOVE IS THE POWER -Reborn-
-12 - DDR X2\smooooch
-11 - DDR X\A Geisha's Dream
-13 - DDR X3 VS 2ndMIX\Take A Step Forward
-12 - DDR X2\deltaMAX
-11 - DDR X\Rin To Shite Saku Hana No Gotoku
-13 - DDR X3 VS 2ndMIX\Alstroemeria (walk with you remix)
-13 - DDR X3 VS 2ndMIX\FLOWER
 11 - DDR X\On The Break
 11 - DDR X\SABER WING
-13 - DDR X3 VS 2ndMIX\Tohoku EVOLVED
+11 - DDR X\Rin To Shite Saku Hana No Gotoku
+11 - DDR X\A Geisha's Dream
+13 - DDR X3 VS 2ndMIX\Take A Step Forward
+12 - DDR X2\smooooch
 12 - DDR X2\POSSESSION
+12 - DDR X2\deltaMAX
+13 - DDR X3 VS 2ndMIX\Tohoku EVOLVED
+13 - DDR X3 VS 2ndMIX\LOVE IS THE POWER -Reborn-
+13 - DDR X3 VS 2ndMIX\FLOWER
+13 - DDR X3 VS 2ndMIX\Alstroemeria (walk with you remix)
 
 ---[2013-] DanceDanceRevolution - DDR A
-16 - DDR A\HANDS UP IN THE AIR
-15 - DDR 2014\Din Don Dan
-16 - DDR A\Hopeful
-16 - DDR A\Oboro
-14 - DDR 2013\Monkey Business
-14 - DDR 2013\Beautiful Dream
-14 - DDR 2013\Synergy For Angels
-15 - DDR 2014\Shakunetsu Beach Side Bunny
 14 - DDR 2013\Another Phase
-15 - DDR 2014\Endorphin
+14 - DDR 2013\Beautiful Dream
+14 - DDR 2013\Monkey Business
+14 - DDR 2013\Synergy For Angels
+15 - DDR 2014\Din Don Dan
 14 - DDR 2013\Triple Journey -TAG EDITION-
+15 - DDR 2014\Shakunetsu Beach Side Bunny
+15 - DDR 2014\Endorphin
+16 - DDR A\HANDS UP IN THE AIR
+16 - DDR A\Oboro
 16 - DDR A\Come to Life
+16 - DDR A\Hopeful
 
 ---Celebration
-16 - DDR A\ANNIVERSARY
-16 - DDR A\Schrodinger no neko
-16 - DDR A\DDR MEGAMIX
 16 - DDR A\Love Shine wonderful mix
+16 - DDR A\DDR MEGAMIX
+16 - DDR A\Schrodinger no neko
+16 - DDR A\ANNIVERSARY

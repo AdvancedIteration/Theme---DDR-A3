@@ -179,6 +179,7 @@ end;
 	}) or Def.Actor{};
 
 local card = Def.ActorFrame{
+    InitCommand=function(self) self.entryPrepared=false end,
 	OnCommand = function(self)
 		top = SCREENMAN:GetTopScreen()
 	end;
@@ -441,10 +442,11 @@ content[#content+1]=Def.Sprite{
 }
 local setAppearance=card.SetMessageCommand
 card.SetMessageCommand=function(self,p)
-    if p and p.Index~=nil and not self.revealPrepared and Appearance then Appearance.ResetContent(self:GetChild("WheelContent")) end
+    if p and p.Index~=nil and not self.revealPrepared and not self.entryPrepared and Appearance then Appearance.ResetContent(self:GetChild("WheelContent")) end
     setAppearance(self,p)
 end
 card.WheelFlashCommand=function(self,p)
+    if self.entryPrepared==true then self.entryPrepared=false;self:GetChild("WheelContent"):visible(true) end
     if Appearance then Appearance.Content(self:GetChild("WheelContent"),p,self:GetChild("WheelFlash")) end
 end
 card.WheelRevealPrepareCommand = function(self, p)
@@ -463,9 +465,26 @@ card.WheelRevealFinishCommand = function(self)
     self:playcommand("WheelFlash",{whiteHeld=held})
 end
 card.WheelRevealCancelCommand = function(self)
+    self.entryPrepared=false
     self.revealPrepared,self.revealHeldAt=nil,nil
     if Appearance then Appearance.ResetContent(self:GetChild("WheelContent")) end
 	self:GetChild("WheelContent"):visible(true)
 	self:playcommand("WheelRevealClear")
 end
+-- Entry uses the folder-opening card timeline without touching wheel bars/buttons.
+card.WheelJacketsEntryPrepareMessageCommand=function(self)
+    if Appearance then Appearance.ResetContent(self:GetChild("WheelContent")) end
+    self.entryPrepared=true
+    self:GetChild("WheelContent"):stoptweening():visible(false)
+    self:playcommand("WheelRevealHold")
+end
+card.WheelJacketsEntryFinishMessageCommand=function(self)
+    if self.entryPrepared~=true then return end
+    self.entryPrepared=false
+    self:playcommand("WheelRevealFinish")
+end
+card.WheelJacketsEntryCancelMessageCommand=function(self)
+    if self.entryPrepared==true then self:playcommand("WheelRevealCancel") end
+end
+
 return card

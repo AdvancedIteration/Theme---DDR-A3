@@ -98,7 +98,7 @@ local t = Def.ActorFrame {
         InitCommand = function(s) s:xy(PASS_READER_XY[1], PASS_READER_XY[2]):zoom(PASS_ZOOM)
             if white then s:zoomx(-PASS_ZOOM * side) end
         end,
-        PassSoundCommand = function(s) if not Suppressed() then MESSAGEMAN:Broadcast('PassReaderSound') end end,
+        PassSoundCommand = function(s) if not Suppressed() then MESSAGEMAN:Broadcast('PassReaderSound',{Player=pn}) end end,
         PassShowCommand = function(s, p)
             s:stoptweening()
             if p and p.animate then

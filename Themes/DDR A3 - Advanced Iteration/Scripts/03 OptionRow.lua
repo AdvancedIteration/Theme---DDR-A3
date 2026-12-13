@@ -2058,6 +2058,7 @@ function OptionRowCharacterPlay()
 		SaveSelections = function(self, list, pn)
 			for i = 1, #names do
 				if list[i] then
+					if DanceStageNoneFocused(SCREENMAN:GetTopScreen(),pn) then return end
 					if GuestSet(pn, "Character", names[i]) then return end
 					if not PlayProfileSet(pn, "Character", names[i]) then
 						WritePrefToFile("SelectCharacter" .. pn, names[i])

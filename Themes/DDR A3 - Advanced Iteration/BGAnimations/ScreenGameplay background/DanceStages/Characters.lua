@@ -64,185 +64,97 @@ local function CharaAnimRate(self)
 	self:SetUpdateRate(spdRate)
 end
 
-local t = Def.ActorFrame{};
-
-------- READ SELECTED CHARACTER -------
-local CharaRandom = GetAllCharacterNames()
-table.remove(CharaRandom,IndexKey(CharaRandom,"Random"))
-table.remove(CharaRandom,IndexKey(CharaRandom,"None"))
-
-for pn in ivalues(GAMESTATE:GetEnabledPlayers()) do
-    if CharacterReadPref(pn) == "Random" then
-        WritePrefToFile("CharaRandom"..pn,CharaRandom[math.random(#CharaRandom)]);
+local t = Def.ActorFrame{}
+local motions=DDRCharacterMotions
+local function log(message) Trace("[CharacterMotion] "..message) end
+local function info(name,key)
+    if not motions.Name(name) then return nil end
+    local ok,value=pcall(Config.Load,key,"/Characters/"..name.."/character.ini")
+    if ok then return value end
+end
+function CharacterInfoo(name,key) return info(name,key) end
+function NewChara(name) return info(name,"Size")~=nil end
+local function modelExists(name)
+    return motions.Name(name) and FILEMAN:DoesFileExist("/Characters/"..name.."/model.txt") and FILEMAN:DoesFileExist("/Characters/"..name.."/character.ini")
+end
+local randomNames={}
+for _,name in ipairs(GetAllCharacterNames() or {}) do
+    if name~="None" and name~="Random" and modelExists(name) then randomNames[#randomNames+1]=name end
+end
+local function randomCharacter() if #randomNames>0 then return randomNames[math.random(#randomNames)] end end
+local requested={}
+for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+    local name=GAMESTATE:IsDemonstration() and "Random" or CharacterReadPref(pn)
+    if name=="Random" then
+        name=randomCharacter()
+        if name then WritePrefToFile("CharaRandom"..pn,name) end
+    end
+    if modelExists(name) then
+        pcall(function() GAMESTATE:SetCharacter(pn,name) end)
+        requested[#requested+1]=name
     end
 end
-
-
-for pn in ivalues(GAMESTATE:GetEnabledPlayers()) do
-	if not GAMESTATE:IsDemonstration() then
-		if CharacterReadPref(pn) ~= "Random" then
-			GAMESTATE:SetCharacter(pn,CharacterReadPref(pn))
-		else
-			GAMESTATE:SetCharacter(pn,GetUserPref("CharaRandom"..pn))
-		end
-	else
-		GAMESTATE:SetCharacter(pn,CharaRandom[math.random(#CharaRandom)])
-	end
+if not GAMESTATE:IsDemonstration() then
+    for i=1,3 do
+        local name=GetUserPref("Mate"..i)
+        if name=="Random" then name=randomCharacter() end
+        if name and name~="None" then requested[#requested+1]=name end
+    end
 end
-
-------- CHARACTER ORDER -------
-
-Listed = {
-	GAMESTATE:GetCharacter(PLAYER_1):GetDisplayName(),
-	GAMESTATE:GetCharacter(PLAYER_2):GetDisplayName(),
-	GetUserPref("Mate1"),
-	GetUserPref("Mate2"),
-	GetUserPref("Mate3"),
-}
-
-	if (GAMESTATE:IsPlayerEnabled(PLAYER_1)) and (not BothPlayersEnabled()) then
-		table.remove(Listed,2)
-	elseif (GAMESTATE:IsPlayerEnabled(PLAYER_2)) and (not BothPlayersEnabled()) then
-		table.remove(Listed,1)
-	end
-	
-	for i=1,#Listed do
-		for i=1,#Listed do
-			if Listed[i] == "None" then
-				table.remove(Listed,IndexKey(Listed,"None"))
-			end
-			if Listed[i] == "Random" then
-				local CharaRandom = GetAllCharacterNames()
-				table.remove(CharaRandom,IndexKey(CharaRandom,"Random"))
-				table.remove(CharaRandom,IndexKey(CharaRandom,"None"))
-				Listed[i]=CharaRandom[math.random(#CharaRandom)]
-			end
-		end
-	end
-
-------- GENDER AND SIZE CHECK -------
-
-function CharacterInfoo(Chara,Read)
-	local CharaCfg = "/Characters/"..Chara.."/character.ini";
-	local Info = Config.Load(Read,CharaCfg)
-	return Info
+Listed,Gender,Size={},{},{}
+for _,name in ipairs(requested) do
+    local gender=info(name,"Genre");local size=tonumber(info(name,"Size"))
+    if modelExists(name) and motions.Materials("/Characters/"..name.."/model.txt") and (gender=="F" or gender=="M" or gender=="R") and size and size==size and size>0 and size<math.huge then
+        Listed[#Listed+1]=name;Gender[#Gender+1]=gender;Size[#Size+1]=size
+    else log("hidden invalid character="..tostring(name)) end
 end
+if #Listed==0 then log("no usable characters; continuing without characters");return t end
 
-function NewChara(Chara)
-	if CharacterInfoo("Size",Chara) ~= nil then
-		return true
-	else
-		return false
-	end
+-- A distribution's selector may request a motion missing from an incomplete
+-- install. Its Lua runs protected; native Models are built only after resolution.
+Motion,MotionsLenght="",{}
+if FILEMAN:DoesFileExist("/Characters/DanceRepo/DRoutines.lua") then
+    local ok,err=pcall(function()
+        local chunk=assert(loadfile("/Characters/DanceRepo/DRoutines.lua"));chunk()
+    end)
+    if not ok then log("selector failed; using installed motions: "..tostring(err)) end
 end
-
-Gender = {}
-Size = {}
-
-for i=1,#Listed do
-	Gender[i]=CharacterInfoo(Listed[i],"Genre")
-	Size[i]=CharacterInfoo(Listed[i],"Size")
+local selected=motions.Select(Gender,Motion)
+local characters={}
+for i,name in ipairs(Listed) do
+    local choice=selected[i]
+    if choice then
+        if choice.name~=Motion then log("fallback character="..name.." requested="..tostring(Motion).." selected="..choice.name) end
+        characters[#characters+1]={name=name,gender=Gender[i],size=Size[i],motion=choice}
+    else log("hidden no usable motion character="..name.." gender="..Gender[i]) end
 end
-
-------- DANCEROUTINES-------
-
-t[#t+1] = LoadActor("/Characters/DanceRepo/DRoutines.lua")
-
-------- CHARACTER POSITION -------
-
-if #Listed == 1 then
-	PositionX={0}
-	PositionZ={0}
-elseif #Listed == 2 then
-	PositionX={7,-7}
-	PositionZ={0,0}
-elseif #Listed == 3 and BothPlayersEnabled() then
-	PositionX={10,-10,0}
-	PositionZ={-2,-2,6}
-elseif #Listed == 3 and not BothPlayersEnabled() then
-	PositionX={0,10,-10}
-	PositionZ={-2,6,6}
-elseif #Listed == 4 then
-	PositionX={7,-7,15,-15}
-	PositionZ={-2,-2,9,9}
-elseif #Listed == 5 then
-	PositionX={8,-8,17,0,-17}
-	PositionZ={-2,-2,9,9,9}
+if #characters==0 then log("no usable motions; continuing without characters");return t end
+local count=#characters
+local x,z
+if count==1 then x,z={0},{0}
+elseif count==2 then x,z={7,-7},{0,0}
+elseif count==3 and BothPlayersEnabled() then x,z={10,-10,0},{-2,-2,6}
+elseif count==3 then x,z={0,10,-10},{-2,6,6}
+elseif count==4 then x,z={7,-7,15,-15},{-2,-2,9,9}
+else x,z={8,-8,17,0,-17},{-2,6,6,9,9} end
+for i,character in ipairs(characters) do
+    local c=character;local slot=i
+    local duration
+    if type(MotionsLenght)=="table" then
+        for j=1,#MotionsLenght,2 do if MotionsLenght[j]==c.motion.name then duration=tonumber(MotionsLenght[j+1]);break end end
+    end
+    local song=GAMESTATE:GetCurrentSong();local length=song and song:MusicLengthSeconds() or 0
+    local position=duration and duration-2>length and math.random(0,math.floor(duration-length))/math.random(1,3) or 0
+    local function pose(self)
+        self:cullmode("CullMode_None"):zoom(c.size):x(x[slot]):z(z[slot]):position(position)
+    end
+    local frame=Def.ActorFrame{
+        OnCommand=function(self) ResetSongFlags();self:SetUpdateFunction(CharaAnimRate) end,
+        Def.Model{Meshes="/Characters/"..c.name.."/model.txt",Materials="/Characters/"..c.name.."/model.txt",Bones=c.motion.path,OnCommand=pose},
+    }
+    local shadow=motions.Shadow(c.gender,c.motion.name,c.size<=.5)
+    if shadow then frame[#frame+1]=Def.Model{Meshes=shadow.mesh,Materials=shadow.materials,Bones=shadow.bones,OnCommand=pose} end
+    log("loaded character="..c.name.." motion="..c.motion.name.." bones="..c.motion.path.." shadow="..tostring(shadow~=nil))
+    t[#t+1]=frame
 end
-
-------- ... JUST BECAUSE XD -------
-
--- IMPORTANT: `MotionsLenght` に載っていないモーションだと `IndexKey` が nil を返し、
--- `nil + 1` でここが落ちる(B-10 で Legacy から移植した保護)。落ちたら 0 扱い。
-local function GetMotionLength()
-	local ok, v = pcall(function()
-		local index = IndexKey(MotionsLenght, Motion)
-		if index == nil then return nil end
-		return MotionsLenght[index + 1]
-	end)
-	if ok then return v end
-	Trace("[Characters] モーションの長さが取れません motion=" .. tostring(Motion))
-	return nil
-end
-
-local SongLength = GAMESTATE:GetCurrentSong():MusicLengthSeconds()
-local MotionLength = GetMotionLength()
-if MotionLength ~= nil and (MotionLength-2) > SongLength then
-	Delta = MotionLength - SongLength
-	Position=(math.random(0,Delta)/math.random(1,3))
-else
-	Position = 0
-end
-
-------- MODEL LOAD -------
-
-for i=1,#Listed do
-
-	-- IMPORTANT: **`Size` が 0 のキャラは影を出さない**(B-10。2026-09-14)。
-	-- Legacy は `None.txt` を読ませているが、① **判定の順序が逆で 0 の枝に到達しない**
-	-- (先に `<= 0.5` が真になる)② **`/Characters/DanceRepo/Shadow/None.txt` は存在しない**
-	-- (存在しないモデルを指すと起動が止まる)。そこでアクターごと出さない形にした。
-	local charSize = tonumber(CharacterInfoo(Listed[i],"Size")) or 1
-	local ShadowVisible = (charSize > 0)
-	if charSize <= 0.5 then
-		ShadowModel = "Model_Small.txt"
-	else
-		ShadowModel = "Model.txt"
-	end
-
-	t[#t + 1] =	Def.ActorFrame {
-		OnCommand = function(self)
-			self:queuecommand('Animate')
-		end,
-		AnimateCommand = function(self)
-			ResetSongFlags()
-			self:SetUpdateFunction(CharaAnimRate)
-		end,
-		Def.Model {
-			Meshes="/Characters/"..Listed[i].."/model.txt",
-			Materials="/Characters/"..Listed[i].."/model.txt",
-			Bones="/Characters/DanceRepo/"..Gender[i].." "..Motion..".txt",
-				OnCommand=function(self)
-					self:cullmode("CullMode_None")
-						:zoom(Size[i])
-						:x(PositionX[i]):z(PositionZ[i])
-						:position(Position)
-				end,
-		};
-		Def.Model {
-			Condition=ShadowVisible,
-			Meshes="/Characters/DanceRepo/Shadow/"..ShadowModel,
-			Materials="/Characters/DanceRepo/Shadow/Model.txt",
-			Bones="/Characters/DanceRepo/Shadow/Dance/"..Gender[i].." "..Motion..".txt",
-				OnCommand=function(self)
-					self:cullmode("CullMode_None")
-						:zoom(Size[i])
-						:x(PositionX[i]):z(PositionZ[i])
-						:position(Position)
-				end,
-		};
-	}
-
-end
-
-return t;
+return t

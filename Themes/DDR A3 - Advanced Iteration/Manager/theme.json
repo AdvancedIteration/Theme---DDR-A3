@@ -32,7 +32,8 @@
         "AllowExtraStage": "0",
         "VideoRenderers": "opengl",
         "FastLoad": "1",
-        "FastLoadAdditionalSongs": "1"
+        "FastLoadAdditionalSongs": "1",
+        "Vsync": "1"
       },
       "theme_values": {
         "BoomSync": "BPM Sync",
@@ -113,7 +114,8 @@
         "AllowExtraStage": "0",
         "VideoRenderers": "opengl",
         "FastLoad": "1",
-        "FastLoadAdditionalSongs": "1"
+        "FastLoadAdditionalSongs": "1",
+        "Vsync": "1"
       },
       "theme_values": {
         "BoomSync": "BPM Sync",
@@ -218,6 +220,10 @@
     "characters": {
       "name": "Characters",
       "url": "https://github.com/Enciso0720/Enciso0720DDR"
+    },
+    "announcer": {
+      "name": "Announcers",
+      "url": "https://zenius-i-vanisher.com/v5.2/thread?threadid=7543"
     }
   },
   "settings_ui": {

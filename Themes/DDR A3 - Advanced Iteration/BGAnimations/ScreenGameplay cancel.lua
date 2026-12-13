@@ -5,18 +5,19 @@
 -- それ以外は共通の Screen cancel.lua と同じ。
 -- IMPORTANT: 遷移は画面の読み込み時に作られ OnCommand もそこで走る。演出は StartTransitioningMessage 起点
 local htp = type(GuestHowToPlayArmed) == "function" and GuestHowToPlayArmed()
+local prelude = ... == 'natural-preclose'
 if not htp then
 	return LoadActor(THEME:GetPathB("Screen", "cancel"))
 end
-local DOOR_AT   = 0.3    -- 余韻の後、ドアが閉じ始めるまで(_doors close.lua と同じ)
+local DOOR_AT   = (GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS or 0.4)-0.1
 local NAME_AT   = 0.45   -- ENJOY DDR が出る時刻(ドアが閉じ切った頃。DOOR_AT + 0.1 + 少し)
 local NAME_LEN  = 1.64   -- ステージ名の動きの長さ(弾んで保って潰れるまで。StageDisplay.lua の normal)
 local AFTER     = 0.2    -- 消えてから選曲画面へ移るまで
 local function Wait()
-	return (type(GUEST_HTP) == "table" and GUEST_HTP.ended) and (GUEST_HOWTOPLAY_END_WAIT or 1.0) or 0
+	return (type(GUEST_HTP) == "table" and GUEST_HTP.ended) and (GUEST_HTP.endWait or GUEST_HOWTOPLAY_END_WAIT or 1.0) or 0
 end
 local M = GetCurrentModel()
-return Def.ActorFrame{
+local t = Def.ActorFrame{
 	Def.Actor{
 		StartTransitioningMessageCommand=function(s)
 			s:sleep(Wait() + DOOR_AT - 0.3):queuecommand("Snd"):sleep(0.3 + (NAME_AT - DOOR_AT) + NAME_LEN + AFTER)
@@ -96,3 +97,32 @@ return Def.ActorFrame{
 		},
 	},
 }
+
+-- Close over the still-running gameplay movie. Starting the native cancel
+-- transition earlier stops its music clock and freezes the movie in 0.5.0.
+local function configure(node)
+    local command=node.StartTransitioningMessageCommand
+    if command then
+        if prelude then
+            node.GuestHowToPlayDoorCloseMessageCommand=command
+            node.StartTransitioningMessageCommand=nil
+        else
+            node.StartTransitioningMessageCommand=function(s)
+                if not (GUEST_HTP and GUEST_HTP.preclosing)then command(s)end
+            end
+        end
+    end
+    for _,child in ipairs(node)do configure(child)end
+end
+configure(t)
+if prelude then
+    t.InitCommand=function(s)s:visible(false):draworder(3000)end
+    t.GuestHowToPlayDoorCloseMessageCommand=function(s)s:visible(true)end
+else
+    t.StartTransitioningMessageCommand=function(s)
+        if GUEST_HTP and GUEST_HTP.preclosing then
+            s:visible(false):sleep(NAME_AT+NAME_LEN+AFTER-GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS)
+        end
+    end
+end
+return t

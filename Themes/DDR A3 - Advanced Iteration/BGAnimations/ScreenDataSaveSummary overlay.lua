@@ -106,7 +106,7 @@ local function AdvanceInputBlocked(pn)
     return d and GetTimeSinceStart() < d.readyAt
 end
 local BplPath = {}
-local ProfileStartPlayed = false
+local ProfileStartPlayed = {}
 local function LogoutTrace(msg) if LOGOUT_TRACE then Trace("[Logout] " .. msg) end end
 
 -- 情報(名前・スター・段位等)のアクターに足すコマンド。LOGOUT_FLOW なら OnCommand のフェードインをやめ、
@@ -381,9 +381,9 @@ function LoadPlayerStuff(Player)
             end,
             onVerify = function()
                 -- 2 人いても 1 回だけ鳴らす
-                if not ProfileStartPlayed then
-                    ProfileStartPlayed = true
-                    MESSAGEMAN:Broadcast("ProfileStartSound")
+                if not ProfileStartPlayed[Player] then
+                    ProfileStartPlayed[Player] = true
+                    MESSAGEMAN:Broadcast("ProfileStartSound",{Player=Player})
                 end
             end,
             onDone = function()
@@ -660,6 +660,7 @@ end
 
 -- ④ 情報を消してカードリーダー一式 +「ゲームが終了しました。」(そのプレイヤーだけ)
 local function GoEnd(root, pn)
+    DDRSideSound.Play('Profile','Start',pn)
     Phase[pn] = "end"
     AdvanceOpen[pn] = nil
     MESSAGEMAN:Broadcast("LogoutInfoHide", { Player = pn })
@@ -671,6 +672,7 @@ end
 
 -- そのプレイヤーの枠を閉じる。全員閉じたら次の画面へ
 local function ClosePlayer(root, pn, why)
+    DDRSideSound.Play('Profile','Start',pn)
     Phase[pn] = "closed"
     local frame = root:GetChild(ToEnumShortString(pn) .. 'Frame')
     if frame then frame:playcommand('Off') end
@@ -690,6 +692,7 @@ local function CloseAdvance(root, pn, why)
     local d = AdvanceOpen[pn]
     if not d or d.closingAt then return end
     d.closingAt = GetTimeSinceStart() + LEAGUE_CLOSE_SECONDS
+    DDRSideSound.Play('Profile','Start',pn)
     Phase[pn] = "advanceclosing"
     local panel = root:GetChild('LeagueAdvance' .. ToEnumShortString(pn))
     if panel then panel:playcommand('LeagueClose') end
@@ -714,7 +717,7 @@ local function SavedNoticeDone(root, pn)
         AdvanceOpen[pn] = { readyAt = fullyOpenAt + LEAGUE_MIN_DISPLAY,
             autoCloseAt = fullyOpenAt + LEAGUE_DISPLAY_SECONDS }
         panel:playcommand('LeagueShow', { d = crossed })
-        MESSAGEMAN:Broadcast("LoginNotice")
+        MESSAGEMAN:Broadcast("LoginNotice",{Player=pn})
         LogoutTrace(ToEnumShortString(pn) .. " ボーダー達成表示 minimum=" .. LEAGUE_MIN_DISPLAY .. " auto=" .. LEAGUE_DISPLAY_SECONDS)
     else
         GoInfo(root, pn)
@@ -724,7 +727,7 @@ end
 local x = Def.ActorFrame{
     InitCommand = function(self)
         ConnectPending, BplPath, Phase, GuestP, AdvanceOpen = {}, {}, {}, {}, {}
-        ProfileStartPlayed = false
+        ProfileStartPlayed = {}
         Leaving = false
         for _, pn in ipairs(EnabledPlayers()) do
             GuestP[pn] = LOGOUT_FLOW and type(IsGuestPlayer) == "function" and IsGuestPlayer(pn) or false
@@ -746,7 +749,7 @@ local x = Def.ActorFrame{
         if not top or Leaving then return end
         if not LOGOUT_FLOW then
             -- 従来: エンジン(AllowStartToSkip)が進める
-            MESSAGEMAN:Broadcast("StartButton")
+            MESSAGEMAN:Broadcast("StartButton",{Player=params and params.pn})
             return
         end
         local pn = params and params.pn
@@ -755,13 +758,13 @@ local x = Def.ActorFrame{
         local ph = Phase[pn]
         if AdvanceInputBlocked(pn) then return end
         if ph == "advance" then
-            MESSAGEMAN:Broadcast("StartButton")
+            MESSAGEMAN:Broadcast("StartButton",{Player=pn})
             CloseAdvance(self, pn, "決定")
         elseif ph == "info" then
-            MESSAGEMAN:Broadcast("StartButton")
+            MESSAGEMAN:Broadcast("StartButton",{Player=pn})
             GoEnd(self, pn)
         elseif ph == "end" or ph == "guest" then
-            MESSAGEMAN:Broadcast("StartButton")
+            MESSAGEMAN:Broadcast("StartButton",{Player=pn})
             ClosePlayer(self, pn, "決定")
         end
         -- "connect"(通信中)は受け付けない
@@ -838,7 +841,7 @@ local function LogoutTimer(pn)
                 local seconds = math.ceil(remaining)
                 if shown ~= seconds then
                     shown = seconds
-                    if seconds >= 1 and seconds <= 5 then s:GetChild("Tick"):play() end
+                    if seconds >= 1 and seconds <= 5 then DDRSideSound.Play("MenuTimer","tick",pn) end
                 end
                 if seconds == 0 then
                     s:visible(false)
@@ -848,26 +851,25 @@ local function LogoutTimer(pn)
         end,
         OffCommand = function(s) s:visible(false) end,
         MenuTimerVisual(),
-        Def.Sound { Name = "Tick", File = THEME:GetPathS("MenuTimer", "tick") },
     }
 end
 
 for _, pn in ipairs(EnabledPlayers()) do x[#x+1] = LogoutTimer(pn) end
 
 -- 通信中の退場と同時に Profile Start。
-x[#x+1] = Def.Sound {
-    File = THEME:GetPathS("", "Profile Start"),
-    ProfileStartSoundMessageCommand = function(s) s:play() end,
+x[#x+1] = Def.Actor {
+
+    ProfileStartSoundMessageCommand = function(s,p) DDRSideSound.Play("Profile","Start",p) end,
 }
 -- 決定の音(従来はエンジンの決定音に任せていた。Start をテーマで握るので自分で鳴らす)
-x[#x+1] = Def.Sound {
-    File = THEME:GetPathS("Common", "start"),
-    StartButtonMessageCommand = function(s) if LOGOUT_FLOW then s:play() end end,
+x[#x+1] = Def.Actor {
+
+    StartButtonMessageCommand = function(s,p) if LOGOUT_FLOW then DDRSideSound.Play("Common","start",p) end end,
 }
 -- カードリーダー一式の出現音(ログイン画面と同じ Profile Load。2026-09-19 ユーザー指定)
-x[#x+1] = Def.Sound {
-    File = THEME:GetPathS("", "Profile Load"),
-    PassReaderSoundMessageCommand = function(s) s:play() end,
+x[#x+1] = Def.Actor {
+
+    PassReaderSoundMessageCommand = function(s,p) DDRSideSound.Play("","Profile Load",p) end,
 }
 
 if GAMESTATE:IsPlayerEnabled(PLAYER_1) then
@@ -895,9 +897,9 @@ if GAMESTATE:IsPlayerEnabled(PLAYER_2) then
 end
 
 -- 保存通知の完了から各プレイヤー独立で表示。最低1秒、完全表示5秒で自動退場。
-x[#x+1] = Def.Sound{
-    File = THEME:GetPathS("Login", "notice"),
-    LoginNoticeMessageCommand = function(s) s:play() end,
+x[#x+1] = Def.Actor{
+
+    LoginNoticeMessageCommand = function(s,p) DDRSideSound.Play("Login","notice",p) end,
 }
 x[#x+1] = Def.ActorFrame{
     Name = 'LeagueAdvanceGate',

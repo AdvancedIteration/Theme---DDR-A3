@@ -386,4 +386,6 @@ t[#t+1]=Def.ActorFrame{
  OffCommand=function(s)if s.layer and s.callback then pcall(function()s.layer:RemoveInputCallback(s.callback)end)end end,
 }
 t[#t+1]=LoadActor(THEME:GetPathB("","_ManagerCacheLifecycle"))
+t[#t+1]=DDRSideSound.Actor()
+t[#t+1]=DDROperator.ExitLabelActor()
 return t;

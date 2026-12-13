@@ -641,7 +641,7 @@ local function LoginConnecting(Player)
             local top=LoginScreen()
             local index=top and top:GetProfileIndex(Player) or 0
             if index>0 then DDRPayProfileSeen(Player,PROFILEMAN:GetLocalProfileIDFromIndex(index-1)) end
-            MESSAGEMAN:Broadcast("ProfileStartSound")
+            MESSAGEMAN:Broadcast("ProfileStartSound",{Player=Player})
         end,
         onDone = function()
             -- _Connecting calls this after the Verified frame has completely closed.
@@ -1055,6 +1055,7 @@ local function HideDoneFrames(root)
             local frame = root and root:GetChild('P' .. ((pn == PLAYER_1) and 1 or 2) .. 'Frame')
             if frame then
                 FrameHidden[pn] = true
+                DDRSideSound.Play('Profile','Start',pn)
                 frame:playcommand('Off')
                 -- カード画面(_PassReader)は Off で消えない。消したフレームは UpdateInternal3 が触らないので、
                 -- ゲスト枠のまま時間切れで完了した人のカード画面だけが残っていた(2026-10-17 実機)。ここで隠す。
@@ -1235,7 +1236,7 @@ local function CardApply(root, index, fromPreGame, readerSide)
         LoginTrace(string.format("カード: プロファイル %d は %s が使用中なので受け付けません", index, tostring(other)))
         return
     end
-    if not fromPreGame then MESSAGEMAN:Broadcast("LoginCardTouched") end
+    if not fromPreGame then MESSAGEMAN:Broadcast("LoginCardTouched",{Player=target}) end
     if not CardJoin(topScreen, target) then return end
     local ok = topScreen:SetProfileIndex(target, index)
     LoginTrace(string.format("カード: %s -> プロファイル %d ok=%s", tostring(target), index, tostring(ok)))
@@ -1260,7 +1261,7 @@ local function CardRegister(root, cardId, fromPreGame, readerSide)
         LoginTrace("カード: 未登録 " .. tostring(cardId) .. " / 全員決定済み(または登録中)なので受け付けません")
         return
     end
-    if not fromPreGame then MESSAGEMAN:Broadcast("LoginCardTouched") end
+    if not fromPreGame then MESSAGEMAN:Broadcast("LoginCardTouched",{Player=target}) end
     if not CardJoin(topScreen, target) then return end
     if topScreen:GetProfileIndex(target) ~= 0 and not topScreen:SetProfileIndex(target, 0) then return end
     local ok = start(target, cardId)
@@ -1296,7 +1297,7 @@ local function LoginLeagueGate(pn)
                 d.shown,d.open,d.closing=true,true,false
                 d.readyAt=GetTimeSinceStart() -- no mandatory display interval
                 if not d.contentTimerStarted then d.contentTimerStarted=true d.contentTimerReset=1 end
-                MESSAGEMAN:Broadcast('LoginNotice')
+                MESSAGEMAN:Broadcast('LoginNotice',{Player=pn})
                 Trace('[ContentNotice] show pn='..tostring(pn)..' page='..d.pageIndex..'/'..#d.pages)
                 self:sleep(5):queuecommand('ContentAutoAdvance')
                 return
@@ -1308,7 +1309,7 @@ local function LoginLeagueGate(pn)
             d.shown, d.open, d.closing = true, true, false
             d.readyAt = GetTimeSinceStart() + LEAGUE_OPEN_SECONDS + LEAGUE_MIN_DISPLAY
             Trace('[LeagueGate] show pn=' .. tostring(pn) .. ' mode=' .. tostring(d.mode) .. ' minimum=' .. LEAGUE_MIN_DISPLAY)
-            MESSAGEMAN:Broadcast('LoginNotice')
+            MESSAGEMAN:Broadcast('LoginNotice',{Player=pn})
         end,
         ContentAutoAdvanceCommand=function(self)
             local d=Decided[pn]
@@ -1320,6 +1321,7 @@ local function LoginLeagueGate(pn)
             self:stoptweening()
             local root = self:GetParent()
             d.open,d.closing=false,true
+            DDRSideSound.Play('Profile','Start',pn)
             d.closeToken=(d.closeToken or 0)+1
             local token=d.closeToken
             local function closed()
@@ -1431,6 +1433,21 @@ local t = Def.ActorFrame {
                 Trace(string.format("[LeagueGate] 決定キー pn=%s human=%s decided=%s",
                     tostring(pn), tostring(GAMESTATE:IsHumanPlayer(pn)), tostring(Decided[pn] ~= nil)))
             end
+            -- SetProfileIndex(-1) emits an unpanned engine start sound.
+            -- Join silently, then play exactly one cue on the incoming side.
+            if not GAMESTATE:IsHumanPlayer(pn) then
+                local joined
+                if GAMESTATE:GetCoinMode() == 'CoinMode_Pay' then joined = DDRPayJoin(pn)
+                else
+                    local ok = pcall(function() GAMESTATE:JoinPlayer(pn) end)
+                    joined = ok and GAMESTATE:IsHumanPlayer(pn)
+                end
+                if joined then
+                    CardStartJoinSound(pn)
+                    Trace('[StartJoin] login joined without native start sound player=' .. tostring(pn))
+                end
+                return
+            end
             -- IMPORTANT: プロファイルで決定した瞬間は Profile Start ではなく Login epass を鳴らす
             --   (2026-09-19 ユーザー指定。Profile Start は「確認しました。」と同時)。
             --   ゲストで決定(「使用しません」)は従来どおり Profile Start。
@@ -1452,15 +1469,11 @@ local t = Def.ActorFrame {
             if standby then
                 -- 音なし
             elseif profileDecide then
-                MESSAGEMAN:Broadcast("StartButton", { noProfileSound = true, noStartSound = params.ddrRegisterDecisionSound == true })
+                MESSAGEMAN:Broadcast("StartButton", { Player=pn, noProfileSound = true, noStartSound = params.ddrRegisterDecisionSound == true })
                 -- 新規登録の完了はカードを再度かざした操作ではない。最初のカード受付時だけ鳴らす。
-                if not params.ddrRegister then MESSAGEMAN:Broadcast("LoginCardTouched") end
+                if not params.ddrRegister then MESSAGEMAN:Broadcast("LoginCardTouched",{Player=pn}) end
             else
-                MESSAGEMAN:Broadcast("StartButton")
-            end
-            if not GAMESTATE:IsHumanPlayer(pn) then
-                topScreen:SetProfileIndex(pn, -1)
-                return
+                MESSAGEMAN:Broadcast("StartButton",{Player=pn})
             end
             local d = Decided[pn]
             local frame = self:GetChild('P' .. ((pn == PLAYER_1) and 1 or 2) .. 'Frame')
@@ -1511,7 +1524,7 @@ local t = Def.ActorFrame {
                 local ind = topScreen:GetProfileIndex(pn)
                 if ind > (GUEST_ENABLE and 0 or 1) then
                     if topScreen:SetProfileIndex(pn, ind - 1 ) then
-                        MESSAGEMAN:Broadcast("DirectionButton")
+                        MESSAGEMAN:Broadcast("DirectionButton",{Player=pn})
                         self:queuecommand('UpdateInternal2')
                     end
                 end
@@ -1522,7 +1535,7 @@ local t = Def.ActorFrame {
                 local ind = topScreen:GetProfileIndex(pn)
                 if ind >= (GUEST_ENABLE and 0 or 1) then
                     if topScreen:SetProfileIndex(pn, ind + 1 ) then
-                        MESSAGEMAN:Broadcast("DirectionButton")
+                        MESSAGEMAN:Broadcast("DirectionButton",{Player=pn})
                         self:queuecommand('UpdateInternal2')
                     end
                 end
@@ -1539,7 +1552,7 @@ local t = Def.ActorFrame {
                 CardLoginExiting = true
                 topScreen:Cancel()
             elseif GAMESTATE:IsHumanPlayer(pn) then
-                MESSAGEMAN:Broadcast("BackButton")
+                MESSAGEMAN:Broadcast("BackButton",{Player=pn})
                 topScreen:SetProfileIndex(pn, -2)
             end
         end
@@ -1558,12 +1571,19 @@ local t = Def.ActorFrame {
             return
         end
         local anyDecided, undecided = false, {}
+        local closingPlayers={}
+        for _,side in ipairs({PLAYER_1,PLAYER_2})do
+            if GAMESTATE:IsHumanPlayer(side) and not FrameHidden[side] then closingPlayers[#closingPlayers+1]=side end
+        end
         for _, pn in ipairs({ PLAYER_1, PLAYER_2 }) do
             if GAMESTATE:IsHumanPlayer(pn) then
                 if Decided[pn] then anyDecided = true else undecided[#undecided + 1] = pn end
             end
         end
         if not anyDecided then
+            local visible={}
+            for _,side in ipairs({PLAYER_1,PLAYER_2})do if not FrameHidden[side] then visible[#visible+1]=side end end
+            DDRSideSound.cancelSides={Players=visible}
             LoginTrace("時間切れ: 誰も決定していないのでタイトルへ戻ります")
             topScreen:Cancel()   -- 遷移の Screen cancel が _Screen cancel を鳴らす
             return
@@ -1584,7 +1604,7 @@ local t = Def.ActorFrame {
         end
         self:queuecommand('UpdateInternal2')
         -- 時間切れで次へ進むときは必ず Profile Start(GOLDEN LEAGUE のアナウンスが開いたまま等も。2026-09-24 ユーザー指定)
-        MESSAGEMAN:Broadcast("ProfileStartSound")
+        MESSAGEMAN:Broadcast("ProfileStartSound",{Players=closingPlayers})
         self:sleep(#undecided > 0 and TIMEOUT_GUEST_HOLD or 0):queuecommand('LoginTimeoutGo')
     end,
     LoginTimeoutGoCommand = function(self)
@@ -1665,7 +1685,12 @@ local t = Def.ActorFrame {
         Def.ActorFrame {
             Name = 'P1Frame',
             InitCommand=cmd(x,SCREEN_CENTER_X-214;y,SCREEN_CENTER_Y+9;zoom,0.667),
-            OffCommand=cmd(),
+            OffCommand=function(self)
+                if not GAMESTATE:IsHumanPlayer(PLAYER_1) and not FrameHidden[PLAYER_1] and self:GetVisible() then
+                    self:sleep(0.1):queuecommand('UnusedSideCloseSound')
+                end
+            end,
+            UnusedSideCloseSoundCommand=function() DDRSideSound.Play('Profile','Start',PLAYER_1) end,
             PlayerJoinedMessageCommand=function(self,param)
                 if param and param.Player == PLAYER_1 then
                     if CardJoining[PLAYER_1] then
@@ -1681,7 +1706,12 @@ local t = Def.ActorFrame {
         Def.ActorFrame {
             Name = 'P2Frame',
             InitCommand=cmd(x,SCREEN_CENTER_X+214;y,SCREEN_CENTER_Y+9;zoom,0.667),
-            OffCommand=cmd(),
+            OffCommand=function(self)
+                if not GAMESTATE:IsHumanPlayer(PLAYER_2) and not FrameHidden[PLAYER_2] and self:GetVisible() then
+                    self:sleep(0.1):queuecommand('UnusedSideCloseSound')
+                end
+            end,
+            UnusedSideCloseSoundCommand=function() DDRSideSound.Play('Profile','Start',PLAYER_2) end,
             PlayerJoinedMessageCommand=function(self,param)
                 if param and param.Player == PLAYER_2 then
                     if CardJoining[PLAYER_2] then
@@ -1694,37 +1724,37 @@ local t = Def.ActorFrame {
             end,
             children = LoadPlayerStuff(PLAYER_2),
         },
-        LoadActor( THEME:GetPathS("Common","start") )..{
+        Def.Actor{
             StartButtonMessageCommand=function(s, p)
-                if not (p and p.noStartSound) then s:play() end
+                if not (p and p.noStartSound) then DDRSideSound.Play("Common","start",p) end
             end,
         },
-        LoadActor( THEME:GetPathS("Profile","start") )..{
+        Def.Actor{
             StartButtonMessageCommand=function(s, p)
                 if p and p.noProfileSound then return end
-                s:play()
+                DDRSideSound.Play("Profile","Start",p)
             end,
-            ProfileStartSoundMessageCommand=function(s) s:play() end,
+            ProfileStartSoundMessageCommand=function(s,p) DDRSideSound.Play("Profile","Start",p) end,
         },
-        LoadActor( THEME:GetPathS("Common","cancel") )..{
-            BackButtonMessageCommand=cmd(play),
+        Def.Actor{
+            BackButtonMessageCommand=function(s,p) DDRSideSound.Play("Common","cancel",p) end,
         },
-        LoadActor( THEME:GetPathS("Profile","Move") )..{
-            DirectionButtonMessageCommand=cmd(play),
+        Def.Actor{
+            DirectionButtonMessageCommand=function(s,p) DDRSideSound.Play("Profile","Move",p) end,
         },
         -- P1/P2 の画像(reader)の出現音。2P の途中参加 / 取り消して再参加でも鳴る
-        LoadActor( THEME:GetPathS("","Profile Load") )..{
-            PassReaderSoundMessageCommand=function(s) s:play() end,
+        Def.Actor{
+            PassReaderSoundMessageCommand=function(s,p) DDRSideSound.Play("","Profile Load",p) end,
         },
         -- GOLDEN LEAGUE のアナウンスを出したとき(2026-09-18 ユーザー指定。ログアウトのアドバンスボーダー突破も同じ音)
-        Def.Sound {
-            File = THEME:GetPathS("Login", "notice"),
-            LoginNoticeMessageCommand = function(s) s:play() end,
+        Def.Actor {
+
+            LoginNoticeMessageCommand = function(s,p) DDRSideSound.Play("Login","notice",p) end,
         },
-        -- カードをかざしたとき / プロファイルで決定したとき(2026-09-19)に Broadcast("LoginCardTouched")
-        Def.Sound {
-            File = THEME:GetPathS("Login", "epass"),
-            LoginCardTouchedMessageCommand = function(s) s:play() end,
+        -- カードをかざしたとき / プロファイルで決定したとき(2026-09-19)に Broadcast("LoginCardTouched",{Player=pn})
+        Def.Actor {
+
+            LoginCardTouchedMessageCommand = function(s,p) DDRSideSound.Play("Login","epass",p) end,
         },
         -- カードの受け口(ログイン画面)+ タイトル等から持ち越したカード。→ Scripts/07 Card.lua
         -- IMPORTANT: 入場 3 秒は lockinput で入力コールバックが呼ばれない(exe で確定)。持ち越しは入力を使わないので影響なし。
@@ -1877,7 +1907,7 @@ local t = Def.ActorFrame {
                     t.shownInt = v
                     if not first and v >= 1 and v <= PT_BEEP then
                         local tick = self:GetChild('PTTick')
-                        if tick then tick:play() end
+                        DDRSideSound.Play('MenuTimer','tick',pn)
                     end
                 end
                 local function Expire(pn)
@@ -1914,7 +1944,10 @@ local t = Def.ActorFrame {
                     if d then
                         d.done = true
                         local gate = root:GetChild(GateName(pn))
-                        if d.mode and gate then gate:playcommand("LeagueGateClose") end
+                        if d.mode and gate then
+                            d.finishAfterClose = true
+                            gate:playcommand("LeagueGateClose")
+                        end
                         LoginTrace("タイマー: pn=" .. tostring(pn) .. " 00 -> 強制的に完了")
                     else
                         local other = false
@@ -1935,7 +1968,7 @@ local t = Def.ActorFrame {
                         LoginTrace(string.format("タイマー: pn=%s 00 -> 「使用しません」(決定待ち) ok=%s", tostring(pn), tostring(ok)))
                         root:queuecommand('UpdateInternal2')
                     end
-                    MESSAGEMAN:Broadcast("ProfileStartSound")
+                    MESSAGEMAN:Broadcast("ProfileStartSound",{Player=pn})
                     if AllDecided() then
                         LoginTimedOut = true
                         root:sleep(d and 0 or TIMEOUT_GUEST_HOLD):queuecommand('LoginTimeoutGo')
@@ -2093,7 +2126,6 @@ local t = Def.ActorFrame {
                     end
                 end)
             end,
-            Def.Sound { Name = 'PTTick', File = THEME:GetPathS("MenuTimer", "tick") },
         },
         -- 各プレイヤーのタイマー(両側とも各フレームの右上)
         Def.ActorFrame {

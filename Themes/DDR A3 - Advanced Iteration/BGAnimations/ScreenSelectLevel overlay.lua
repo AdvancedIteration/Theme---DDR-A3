@@ -479,6 +479,8 @@ local function CancelFolderReveal()
 	folderReveal = nil
 	if wheelFrame then wheelFrame:SetUpdateFunction(nil) end
 	for _, sl in ipairs(slots) do
+		sl.barOpen:playcommand("EventFolderOpenCancel")
+		sl.bar:playcommand("EventFolderCloseCancel")
 		if sl.pendingReveal then
 			sl.card:playcommand("WheelRevealCancel")
 			sl.pendingReveal, sl.gen = nil, nil
@@ -596,13 +598,23 @@ end
 -- Paint the fixed white square first, then prepare one card per update.
 -- The card definition owns the measured frame/badge animation after preparation.
 -- A single native read still blocks; the previous drawn size remains on screen.
-local function RevealOpenedFolder(lv)
+local function RevealOpenedFolder(lv, headerFrom)
 	Refresh(false, lv)
+	local header
+	if headerFrom then
+		local sl = slots[SlotIndexOf(V)]
+		if sl and sl.kind == "barOpen" then
+			local x,y = Pos(V)
+			header = {slot=sl,x=x,y=y,seconds=0.20}
+			sl.frame:stoptweening():xy(headerFrom.x,headerFrom.y)
+			sl.barOpen:playcommand("EventFolderOpenPrepare")
+		end
+	end
 	local queue = {}
 	for _, sl in ipairs(slots) do if sl.pendingReveal then queue[#queue + 1] = sl end end
 	table.sort(queue, function(a, b) return math.abs(a.v - V) < math.abs(b.v - V) end)
 	local prepared = #queue
-	if prepared == 0 or not wheelFrame then return end
+	if (prepared == 0 and not header) or not wheelFrame then return end
 	local request = { generation = gen, stage = "paint", frames = 0, index = 1 }
 	folderReveal = request
 	wheelFrame:SetUpdateFunction(function(actor, dt)
@@ -618,7 +630,12 @@ local function RevealOpenedFolder(lv)
 			if actor:GetDiffuseAlpha() < 0.99 then return end
 			request.frames = request.frames + 1
 			-- Allow one draw of the initial square, then prepare and grow immediately.
-			if request.frames < 2 then return end
+			if request.frames < 2 or (header and dt > 0.05) then return end
+			if header then
+				header.slot.frame:linear(header.seconds):xy(header.x,header.y)
+				header.slot.barOpen:playcommand("EventFolderOpen", {Seconds=header.seconds})
+			end
+			-- Reveal jackets alongside the header movement, without waiting for it.
 			request.stage = "grow"
 		end
 		if request.stage == "grow" then
@@ -643,6 +660,73 @@ local function RevealOpenedFolder(lv)
 				sl.card:playcommand("WheelRevealFinish")
 			end
 		end
+	end)
+end
+
+
+
+-- Normal screen entry (CAUTION / next stage): prepare only song cards while the
+-- existing wheel fade runs, then release their usual folder-opening appearance.
+local function RevealEntryJackets()
+	local count=0
+	for _,sl in ipairs(slots) do
+		if sl.kind=="card" then
+			sl.card:playcommand("WheelJacketsEntryPrepare")
+			sl.pendingReveal=true;count=count+1
+		end
+	end
+	if count==0 or not wheelFrame then return end
+	local request={generation=gen,began=GetTimeSinceStart()}
+	folderReveal=request
+	T("[JacketEntry] prepare cards="..count)
+	wheelFrame:SetUpdateFunction(function(actor,dt)
+		if folderReveal~=request then return end
+		if courseActive or gen~=request.generation or phase~="list" then
+			CancelFolderReveal();Refresh(false);return
+		end
+		if popupOpen or GetTimeSinceStart()-request.began<.60 then return end
+		folderReveal=nil;actor:SetUpdateFunction(nil)
+		for _,sl in ipairs(slots) do
+			if sl.pendingReveal then
+				sl.pendingReveal=nil
+				sl.card:playcommand("WheelJacketsEntryFinish")
+			end
+		end
+		T("[JacketEntry] finish cards="..count)
+	end)
+end
+
+-- Closing event folders: move only the header; reveal the banner at its final location.
+local function AnimateClosedFolder(headerFrom)
+	local sl=slots[SlotIndexOf(V)]
+	if not sl or sl.kind~="folder" or not wheelFrame then return end
+	local x,y=Pos(V)
+	local from=headerFrom or {x=x,y=y}
+	local scale=2.2*FolderBanner.EVENT_SCALE
+	local params={Seconds=.10,DeltaX=(x-from.x)/scale,DeltaY=(y-from.y)/scale}
+	sl.frame:stoptweening():xy(from.x,from.y)
+	sl.bar:playcommand("EventFolderClosePrepare",params)
+	local request={generation=gen,stage="paint",frames=0,elapsed=0}
+	folderReveal=request
+	wheelFrame:SetUpdateFunction(function(actor,dt)
+		if folderReveal~=request then return end
+		if courseActive or gen~=request.generation or phase~="list" then
+			CancelFolderReveal();Refresh(false);return
+		end
+		if popupOpen then return end
+		if request.stage=="paint" then
+			if actor:GetDiffuseAlpha()<.99 then return end
+			request.frames=request.frames+1
+			request.elapsed=request.elapsed+dt
+			if request.frames<2 or (dt>.05 and request.elapsed<.5) then return end
+			sl.frame:linear(params.Seconds):xy(x,y)
+			sl.bar:playcommand("EventFolderClose",params)
+			request.stage,request.elapsed="move",0
+			return
+		end
+		request.elapsed=request.elapsed+dt
+		if request.elapsed<params.Seconds then return end
+		folderReveal=nil;actor:SetUpdateFunction(nil)
 	end)
 end
 
@@ -732,7 +816,7 @@ local function ChooseStart()
 		if GAMESTATE:GetCurrentStageIndex() == 0 and GENRE_SORT_LAST == nil then
 			local genre = Language() == "jp_" and "J-POP" or "洋楽"
 			for i, label in ipairs(data and data.labels or {}) do
-				if label == genre then
+				if label == genre and data.folders[i] and #data.folders[i]>0 then
 					openLv = i
 					BuildItems()
 					V = IndexOf(function(it) return it.kind == "card" and it.lv == i end) or 1
@@ -1248,11 +1332,30 @@ end
 
 local function ToggleFolder(lv)
 	local opening = (openLv ~= lv)
+	local headerFrom
+	local eventFolder = (SELECTION or PICKUP) and FolderBanner and FolderBanner.ENABLE
+		and data and FolderBanner.PathFor(data.labels[lv])
+	if eventFolder then
+		if opening then
+			local sl=slots[SlotIndexOf(V)]
+			if sl and sl.kind=="folder" then headerFrom={x=sl.frame:GetX(),y=sl.frame:GetY()} end
+		else
+			for _,sl in ipairs(slots) do
+				if sl.kind=="barOpen" and sl.v and Item(sl.v).lv==lv then
+					headerFrom={x=sl.frame:GetX(),y=sl.frame:GetY()};break
+				end
+			end
+		end
+	end
 	openLv = opening and lv or nil
 	BuildItems()
 	V = IndexOf(function(it) return it.kind == "folder" and it.lv == lv end) or 1
 	SOUND:PlayOnce(THEME:GetPathS("MusicWheel", opening and "expand" or "collapse"))
-	if opening then RevealOpenedFolder(lv) else Refresh(false) end
+	if opening then RevealOpenedFolder(lv, headerFrom)
+	else
+		Refresh(false)
+		if eventFolder then AnimateClosedFolder(headerFrom) end
+	end
 	SyncFocus()
 end
 
@@ -1996,6 +2099,7 @@ local brain = Def.ActorFrame{
 			-- 左上の難易度パネルの入場アニメーション
 			if ENTRY_INTRO_VOICE then PlayIntroVoice("select music intro") end
 			MESSAGEMAN:Broadcast("LevelSortEntryAnim")
+			RevealEntryJackets()
 		end
 		s:sleep(0.1):queuecommand("QuickDone")
 	end,
@@ -2039,7 +2143,9 @@ local brain = Def.ActorFrame{
 	CheckSongCandidatesCommand=function()
         if not courseActive and StagePolicyReady() and not DDRStageHasCandidates() then
             StopPreview()
-            GoScreen("ScreenEvaluationSummary", "no-eligible-songs")
+            local target=type(DDRStageHasResults)=='function'and DDRStageHasResults()and 'ScreenEvaluationSummary'
+                or (type(LogoutScreenName)=='function'and LogoutScreenName()or 'ScreenGameOver')
+            GoScreen(target, "no-eligible-songs")
         end
     end,
 	QuickDoneCommand = function(s)
@@ -2259,7 +2365,7 @@ local bgm = Def.Actor{
 			MESSAGEMAN:Broadcast("SelectBGM", { op = "suspend", who = SCREEN_NAME })
 			MESSAGEMAN:Broadcast("SelectPreview", {
 				op = "play", who = SCREEN_NAME, token = SEL.gen,
-				path = path, start = song:GetSampleStart(), length = song:GetSampleLength(),
+				path = path, start = type(DDRRandomAudioPreviewStart) == "function" and DDRRandomAudioPreviewStart(song) or song:GetSampleStart(), length = song:GetSampleLength(),
 				fadeOut = PREVIEW_FADE_OUT, songDir = song:GetSongDir(),
 			})
 		end)

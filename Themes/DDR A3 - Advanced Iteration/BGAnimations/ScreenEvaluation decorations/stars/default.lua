@@ -70,40 +70,43 @@ return Def.ActorFrame {
 		Def.ActorFrame {
 			Name = "EarnedStarContainer_1",
 			InitCommand = function(s) s:x(star_offsets[1]) end,
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
-				InitCommand = function(s) s:diffusealpha(1) end
-			},
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
 				InitCommand = function(s)
-					s:blend(Blend.Add):diffusealpha(0):linear(0.01):smooth(0.3):diffusealpha(1)
-					s:diffuseramp():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,1")):effectperiod(0.70)
+					s:zoom(1.12):diffuse(color("1,.95,.025,0")):linear(0.01):smooth(0.3):diffusealpha(1)
+					s:diffuseramp():effectcolor1(color("1,.95,.025,.35")):effectcolor2(color("1,.95,.025,.85")):effectperiod(0.70)
 				end
+			},
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
+				InitCommand = function(s) s:diffusealpha(1) end
 			}
 		},
 		Def.ActorFrame {
 			Name = "EarnedStarContainer_2",
 			InitCommand = function(s) s:x(star_offsets[2]) end,
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
-				InitCommand = function(s) s:diffusealpha(1) end
-			},
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
 				InitCommand = function(s)
-					s:blend(Blend.Add):diffusealpha(0):linear(0.01):smooth(0.3):diffusealpha(1)
-					s:diffuseramp():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,1")):effectperiod(0.70)
+					s:zoom(1.12):diffuse(color("1,.95,.025,0")):linear(0.01):smooth(0.3):diffusealpha(1)
+					s:diffuseramp():effectcolor1(color("1,.95,.025,.35")):effectcolor2(color("1,.95,.025,.85")):effectperiod(0.70)
 				end
+			},
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
+				InitCommand = function(s) s:diffusealpha(1) end
 			}
 		},
 		Def.ActorFrame {
 			Name = "EarnedStarContainer_3",
 			InitCommand = function(s) s:x(star_offsets[3]) end,
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
-				InitCommand = function(s) s:diffusealpha(1) end
-			},
-			LoadActor(THEME:GetPathG("", "_shared/stars/star")) .. {
+
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
 				InitCommand = function(s)
-					s:blend(Blend.Add):diffusealpha(0):linear(0.01):smooth(0.3):diffusealpha(1)
-					s:diffuseramp():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,1")):effectperiod(0.70)
+					s:zoom(1.12):diffuse(color("1,.95,.025,0")):linear(0.01):smooth(0.3):diffusealpha(1)
+					s:diffuseramp():effectcolor1(color("1,.95,.025,.35")):effectcolor2(color("1,.95,.025,.85")):effectperiod(0.70)
 				end
+			},
+			DDRStarVisual(THEME:GetPathG("", "_shared/stars/star")) .. {
+				InitCommand = function(s) s:diffusealpha(1) end
 			}
 		}
 	}

@@ -171,18 +171,32 @@ end
 local function BannerSprite()
 	if FolderBanner == nil then return Def.Actor{} end
 	return Def.Sprite{
+		Name="EventOpeningBanner",
 		InitCommand=function(s) s:valign(0):visible(false) end,
 		SetCommand=function(s, p)
 			if p == nil or p.Index == nil then return end
+			s:stoptweening():valign(0):croptop(0):cropbottom(0):x(0):diffusealpha(1)
 			local ok, err = pcall(function()
 				local path = FolderBanner.WantFor(p.Text) and FolderBanner.PathFor(p.Text) or nil
 				if path == nil then s:visible(false) return end
 				if s.loaded ~= path then s.loaded = path s:Load(path) end
 				local w = s:GetWidth()
 				local z  = (w and w > 0) and (FolderBanner.BANNER_W / w) or 0.5
+				s.bannerZoom=z
 				s:zoom(z):y(FolderBanner.BANNER_TOP):visible(true)
 			end)
 			if not ok then Trace("[FolderBanner] Set で例外: " .. tostring(err)) s:visible(false) end
+		end,
+		EventFolderClosePrepareCommand=function(s,p)
+			-- Cancel the moving parent's displacement: the image stays at its final position.
+			s.closeCenterY=FolderBanner.BANNER_TOP+s:GetHeight()*(s.bannerZoom or .5)/2
+			s:stoptweening():valign(.5):xy(p.DeltaX,s.closeCenterY+p.DeltaY):zoomy(0)
+		end,
+		EventFolderCloseCommand=function(s,p)
+			s:stoptweening():linear(p.Seconds):xy(0,s.closeCenterY or FolderBanner.BANNER_TOP):zoomy(s.bannerZoom or .5)
+		end,
+		EventFolderCloseCancelCommand=function(s)
+			s:stoptweening():valign(0):xy(0,FolderBanner.BANNER_TOP):zoomy(s.bannerZoom or .5)
 		end,
 		WheelFlashCommand=function(s) GlowFlash(s) end,
 	}

@@ -131,7 +131,7 @@ local function MenuTimerPickSong(top)
         pcall(function()
           local path = song:GetPreviewMusicPath()
           if path and path ~= "" then
-            SOUND:PlayMusicPart(path, song:GetSampleStart(), song:GetSampleLength(), 0, 1.5, true)
+            SOUND:PlayMusicPart(path, type(DDRRandomAudioPreviewStart) == "function" and DDRRandomAudioPreviewStart(song) or song:GetSampleStart(), song:GetSampleLength(), 0, 1.5, true)
           end
         end)
       end
@@ -848,7 +848,7 @@ return Def.ActorFrame{
     if not mute then
       pcall(function()
         local path = song:GetPreviewMusicPath()
-        if path and path ~= "" then SOUND:PlayMusicPart(path, song:GetSampleStart(), song:GetSampleLength(), 0, 1.5, true) end
+        if path and path ~= "" then SOUND:PlayMusicPart(path, type(DDRRandomAudioPreviewStart) == "function" and DDRRandomAudioPreviewStart(song) or song:GetSampleStart(), song:GetSampleLength(), 0, 1.5, true) end
       end)
     end
     Trace(string.format("[Category] ゲスト: フォルダ %s を開く 曲=%s SelectSong=%s/%s", tostring(genre),
@@ -1003,8 +1003,9 @@ return Def.ActorFrame{
   -- LEVEL_SORT_ALL : 新レベルソートの画面との行き来(→ Scripts/07 LevelSortAll.lua)。
   -- IMPORTANT: Init ではなく On で行う(この画面はリザルトの間に事前準備され、Init がそこで走る)。
   --   選曲画面に入った = 従来のソートで遊ぶので LEVEL_SORT_ACTIVE を戻す。並び替えの合図は入場を出し終えてから捨てる。
-  Def.Actor{
+  Def.ActorFrame{
     OnCommand=function(self)
+      self.entryJackets=false
       LEVEL_SORT_ACTIVE = false
       self:stoptweening():sleep(0.1):queuecommand("QuickDone")
       -- ENCORE : 鳳へカーソルを合わせ終わるまでホイールを隠す(前のソートの並びが一瞬見えていた。2026-10-07)。
@@ -1019,6 +1020,24 @@ return Def.ActorFrame{
           end)
         end
       end
+      if PENDING_CATEGORY==nil and not (type(SelectQuickEntry)=="function" and SelectQuickEntry())
+        and not ENCORE_WHEEL_HIDDEN then
+        self.entryJackets=true
+        self.entryJacketsAt=GetTimeSinceStart()
+        MESSAGEMAN:Broadcast("WheelJacketsEntryPrepare")
+        Trace("[JacketEntry] prepare native wheel")
+        self:SetUpdateFunction(function(actor,dt)
+          if GetTimeSinceStart()-actor.entryJacketsAt<.60 then return end
+          actor:SetUpdateFunction(nil);actor.entryJackets=false
+          MESSAGEMAN:Broadcast("WheelJacketsEntryFinish")
+          Trace("[JacketEntry] finish native wheel")
+        end)
+      end
+    end,
+    OffCommand=function(self)
+      self:SetUpdateFunction(nil)
+      if self.entryJackets==true then MESSAGEMAN:Broadcast("WheelJacketsEntryCancel") end
+      self.entryJackets=false
     end,
     QuickDoneCommand=function(self)
       if type(SelectQuickDone) == "function" then SelectQuickDone() end

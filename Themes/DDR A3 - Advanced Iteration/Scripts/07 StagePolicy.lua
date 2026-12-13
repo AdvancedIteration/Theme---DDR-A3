@@ -243,6 +243,9 @@ end
 function DDRStageNormalRemaining()
     return math.max(0,(session.limit or Preference("SongsPerPlay",3))-session.consumed)
 end
+function DDRStageHasResults()
+    return #session.history>0
+end
 function DDRStageReachedFinal()
     for _,r in ipairs(session.history) do if r.role=="Stage_Final" then return true end end
     return false

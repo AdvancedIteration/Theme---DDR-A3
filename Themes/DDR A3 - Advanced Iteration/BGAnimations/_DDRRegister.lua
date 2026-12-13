@@ -113,10 +113,10 @@ local REG_SOUNDS = {
     consentMove = {"ScreenTitleMenu", "change"}, tick = {"MenuTimer", "tick"},
     back = {"DDRRegister", "name_back"}, decide = {"Common", "start"}, profile = {"Profile", "Start"},
 }
-local function RegisterSound(which)
+local function RegisterSound(which,pn)
     if not SOUND then return end
     local key = REG_SOUNDS[which]
-    if key then SOUND:PlayOnce(THEME:GetPathS(key[1], key[2])) end
+    if key then local context=_G[KEY];DDRSideSound.Play(key[1],key[2],pn or (context and context.player)) end
 end
 local function ArmReturnRight(pn, event)
     _G.DDR_REGISTER_RETURN_RIGHT = _G.DDR_REGISTER_RETURN_RIGHT or {}
@@ -194,7 +194,7 @@ local function FindCreated(context)
         if before then
             if before ~= name then return nil, "existing profile name changed id=" .. id end
         elseif created then return nil, "more than one new profile"
-        elseif name ~= REG_CREATE_NAME then return nil, "unexpected new profile name=" .. tostring(name)
+        elseif name ~= REG_CREATE_NAME and not (context.okHandled and name == context.nativeConfirmAnswer) then return nil, "unexpected new profile name=" .. tostring(name)
         else created = id end
     end
     for id in pairs(context.before) do
@@ -226,6 +226,22 @@ local function FindCreated(context)
         Log("created profile files readable id=" .. created .. " dir=" .. tostring(dir))
     end
     if not disk then return nil, "created id=" .. created .. " but profile files are missing" end
+    -- A printable confirmation key is accepted by the hidden native entry,
+    -- avoiding its Invalid sound. Remove that one guarded character before
+    -- exposing the new profile; existing profiles are never rewritten here.
+    local profile = PROFILEMAN:GetLocalProfile(created)
+    if profile:GetDisplayName() ~= REG_CREATE_NAME then
+        local previousName = profile:GetDisplayName()
+        local ok, saved = pcall(function()
+            profile:SetDisplayName(REG_CREATE_NAME)
+            return PROFILEMAN:SaveLocalProfile(created)
+        end)
+        if not ok or saved ~= true then
+            profile:SetDisplayName(previousName)
+            return nil, "could not normalize new profile name"
+        end
+        if profile:GetDisplayName() ~= REG_CREATE_NAME then return nil, "new profile name readback mismatch" end
+    end
     return created
 end
 -- 印字可能キー(本体の名前入力が文字として受け取り、カーソルを DONE へ移すもの)か。
@@ -366,6 +382,7 @@ if mode == "guard" then
                 if not ok then Log("[InputGuardRebind] previous SystemLayer unavailable; installing current layer") end
             end
             local function Filter(event)
+                DDRSideSound.CaptureEntryInput(event,SCREENMAN:GetTopScreen())
                 if type(CardRouteTrace) == "function" then CardRouteTrace("system-input", event) end
                 if type(CardLanguageJoinInput) == "function" and CardLanguageJoinInput(event) then return true end
                 -- A Start during ingress transition may join only; never confirm/skip.
@@ -539,6 +556,7 @@ if mode == "guard" then
                     local native = type(DDRCompatSMFamily)=="function" and DDRCompatSMFamily()
                     if IsEnter(device) or (not native and IsPrintable(device)) then
                         context.bridgeConfirmUntil = nil
+                        context.appendSeen, context.nativeConfirmAnswer = nil, nil
                         context.startPending, context.startTime = true, context.elapsed
                         Log("confirm passed to native entry; button=" .. tostring(device and device.button))
                         return false
@@ -652,7 +670,7 @@ local function RegisterTimerTick(state, step, elapsed, timed)
     local previous = state.tickStep == step and state.tickSecond or nil
     state.tickStep, state.tickSecond = step, second
     if previous and second < previous and second >= 1 and second <= REG_TICK_SECONDS then
-        RegisterSound("tick")
+        RegisterSound("tick",state.pn or state.player)
     end
 end
 -- 初期選択は言語別一覧の先頭(北海道 / Alabama / 韓国)。未設定は新規登録では選ばない。
@@ -718,7 +736,7 @@ local function MoveCursor(p, dx, dy)
     end
     if KEYS[r][c] == "DONE" then c = 9 end
     p.row, p.col, p.dirty = r, c, true
-    RegisterSound("move")
+    RegisterSound("move",p.pn)
 end
 local function PanelInput(p, event)
     local b = event.GameButton
@@ -728,7 +746,7 @@ local function PanelInput(p, event)
     if p.step == "guide" then
         if first and b == "Start" and p.t >= REG_GUIDE_LOCK then
             p.step, p.t, p.dirty = "guideClosing", 0, true
-            RegisterSound("decide")
+            RegisterSound("decide",p.pn)
             Log("name guide confirmed player=" .. tostring(p.pn))
         end
         return
@@ -736,9 +754,9 @@ local function PanelInput(p, event)
     if p.step == "area" then
         local n = #p.areas
         if b == "MenuLeft" or b == "Left" or b == "MenuUp" or b == "Up" then
-            if repeatable then p.area, p.dirty = (p.area - 2) % n + 1, true RegisterSound("move") end
+            if repeatable then p.area, p.dirty = (p.area - 2) % n + 1, true RegisterSound("move",p.pn) end
         elseif b == "MenuRight" or b == "Right" or b == "MenuDown" or b == "Down" then
-            if repeatable then p.area, p.dirty = p.area % n + 1, true RegisterSound("move") end
+            if repeatable then p.area, p.dirty = p.area % n + 1, true RegisterSound("move",p.pn) end
         elseif first and b == "Start" then p.finish = "confirm" end
         return
     end
@@ -751,21 +769,21 @@ local function PanelInput(p, event)
     if b == "MenuUp" or b == "Up" then if repeatable then MoveCursor(p, 0, -1) end return end
     if b == "MenuDown" or b == "Down" then if repeatable then MoveCursor(p, 0, 1) end return end
     if not first then return end
-    if b == "Back" then p.name, p.dirty = p.name:sub(1, -2), true RegisterSound("back") return end
+    if b == "Back" then p.name, p.dirty = p.name:sub(1, -2), true RegisterSound("back",p.pn) return end
     if b ~= "Start" then return end
     local key = KEYS[p.row][p.col]
     if key == "DONE" then
         if p.name:gsub("%s+", "") == "" then
             p.name, p.row, p.col, p.dirty = REG_CREATE_NAME, 5, 9, true
-            RegisterSound("profile")
+            RegisterSound("profile",p.pn)
             Log("empty name confirm -> KONAMI editable player=" .. tostring(p.pn))
-        else p.finish = "confirm" RegisterSound("decide") end
+        else p.finish = "confirm" RegisterSound("decide",p.pn) end
         return
     end
-    if key == "BACK" then p.name = p.name:sub(1, -2) RegisterSound("back")
+    if key == "BACK" then p.name = p.name:sub(1, -2) RegisterSound("back",p.pn)
     elseif #p.name < REG_NAME_MAX then
         p.name = p.name .. (key == "SPACE" and " " or key)
-        RegisterSound("enter")
+        RegisterSound("enter",p.pn)
         -- 8 文字に達したら決定へ(本家と同じ)
         if #p.name >= REG_NAME_MAX then p.row, p.col = 5, 9 end
     end
@@ -837,7 +855,7 @@ local function NameGuideView()
             -- ゴールデンリーグと同じ縦閉じ。背景の切替は退場完了まで待つ。
             self:visible(p ~= nil)
             if shown and previousGuide ~= p then
-                if SOUND then SOUND:PlayOnce(THEME:GetPathS("Profile", "Start")) end
+                DDRSideSound.Play("Profile","Start",p.pn)
             end
             previousGuide = shown and p or nil
         end,
@@ -1281,6 +1299,7 @@ if mode == "login" then
         local p = panels[pn]
         if not p then return end
         panels[pn] = nil
+        DDRSideSound.Play('Profile','Start',pn)
         _G.DDR_REGISTER_SUSPEND[pn] = nil
         if cfg.refresh then cfg.refresh(owner:GetParent()) end
         Log("name panel closed player=" .. tostring(pn) .. " why=" .. tostring(why))
@@ -1305,26 +1324,26 @@ if mode == "login" then
         local why = p.finish
         if p.step == "name" and p.name:gsub("%s+", "") == "" then
             p.name, p.autoNameHold, p.autoNameReason, p.finish, p.dirty = REG_CREATE_NAME, 0, why, nil, true
-            RegisterSound("profile")
+            RegisterSound("profile",p.pn)
             Log("empty name timeout -> KONAMI hold player=" .. tostring(p.pn))
             return
         end
         p.t, p.dirty = 0, true
         if p.step == "name" then
-            if why == "timeout" then RegisterSound("decide") end
+            if why == "timeout" then RegisterSound("decide",p.pn) end
             SaveName(p)
             if p.areas then
                 p.step, p.finish = "area", nil
-                RegisterSound("profile")
+                RegisterSound("profile",p.pn)
                 Log("name step done -> area player=" .. tostring(p.pn) .. " reason=" .. tostring(why))
             else Complete(p, root, why) end
         elseif p.step == "area" then
-            RegisterSound("decide")
+            RegisterSound("decide",p.pn)
             SaveArea(p)
             Log("area step done player=" .. tostring(p.pn) .. " reason=" .. tostring(why))
             Complete(p, root, why)
         elseif p.step == "done" then
-            RegisterSound("decide")
+            RegisterSound("decide",p.pn)
             Complete(p, root, why) -- 旧パネルがメモリに残っていた場合だけの互換経路
         end
     end
@@ -1596,7 +1615,7 @@ if mode == "login" then
                                 -- 時間切れなし(案内の最初の決定ロックは p.t で続けて数える)
                             elseif p.step == "guide" and p.t >= REG_GUIDE_SECONDS then
                                 p.step, p.t, p.dirty = "guideClosing", 0, true
-                                RegisterSound("decide")
+                                RegisterSound("decide",pn)
                                 Log("name guide timeout -> closing player=" .. tostring(pn))
                             elseif p.step == "name" and p.t >= REG_NAME_SECONDS and not p.finish then
                                 p.finish = "timeout"
@@ -1896,13 +1915,23 @@ local function LoadEntry(top, context)
         top:Load {
             SendOnPop = context.keepLogin and "SM_None" or "SM_BackFromEnterNameForNew",
             Question = "", InitialAnswer = REG_CREATE_NAME, MaxInputLength = 8,
-            -- 決定キーが文字キーのときは文字として届く。追加は拒否し、カーソルが DONE へ移ったことだけ使う。
-            ValidateAppend = function()
-                if context.startPending then context.appendSeen = true end
+            -- A guarded printable confirmation must not trigger the native
+            -- Invalid sound. Accept one character, then normalize only the
+            -- newly-created profile in FindCreated before presenting it.
+            ValidateAppend = function(before, append)
+                -- The native timer visits both joined players. After OnOK the
+                -- hidden keyboard is rearmed off DONE; its second visit is silent.
+                if context.okHandled then return true end
+                if context.startPending and before == REG_CREATE_NAME
+                    and type(append) == "string" and #append == 1 and not context.nativeConfirmAnswer then
+                    context.appendSeen = true
+                    context.nativeConfirmAnswer = before .. append
+                    return true
+                end
                 return false
             end,
             Validate = function(answer)
-                local ok = context.startPending == true and answer == REG_CREATE_NAME and context.cursor == "yes"
+                local ok = context.startPending == true and (answer == REG_CREATE_NAME or answer == context.nativeConfirmAnswer) and context.cursor == "yes"
                     and (GAMESTATE:GetEditLocalProfileID() or "") == "" and SameProfiles(context)
                 if not ok then Log("validate refused") end
                 return ok, ""
@@ -1913,6 +1942,13 @@ local function LoadEntry(top, context)
                 if context.okHandled then Log("duplicate OnOK ignored count=" .. context.okCount) return end
                 context.okHandled = true
                 context.phase, context.waitStart = "submitted", context.elapsed
+                -- Load resets the native visual keyboard off DONE, so the
+                -- second human-player timer visit cannot call End/play Start
+                -- again. It also restores the placeholder before native End
+                -- stores its final answer. No joined-player state is changed.
+                local rearmed, rearmError = LoadEntry(top, context)
+                if not rearmed then Log("native entry rearm failed: " .. tostring(rearmError)) end
+                if rearmed then Log("native confirmation rearmed; repeated timer End suppressed") end
                 Log("consent accepted; native creation requested name=" .. tostring(answer))
             end,
             OnCancel = function()

@@ -254,10 +254,13 @@ end
 t[#t+1] = Def.ActorFrame{
 	OnCommand=function(s) s:sleep(INTRO + 1.55):queuecommand("Play") end,
 	PlayCommand=function(s)
+		local top=SCREENMAN:GetTopScreen()
+		if not top or top:GetName()~='ScreenStageInformation' then return end
 		if StageInfoMessageMode() == "flare" then return end
 		-- DDR SELECTION の版スキン中は A3 の JacketSound を鳴らさない(2026-09-20 ユーザー指定)
 		if type(DDRSelectionSuppressJacketSound) == "function" and DDRSelectionSuppressJacketSound() then return end
 		SOUND:PlayOnce(THEME:GetPathS("ScreenStageInformation","JacketSound"))
+		Trace('[StageInformationAudio] played JacketSound on ScreenStageInformation')
 	end,
 };
 

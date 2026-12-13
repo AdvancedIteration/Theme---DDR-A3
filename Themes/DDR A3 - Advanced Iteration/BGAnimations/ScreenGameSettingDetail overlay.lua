@@ -104,7 +104,8 @@ local IMAGE_ROWS = {
 			local d = LoadGameSettingProfileData()
 			local n = d and d.Option and d.Option.Character
 			if type(n) ~= "string" or n == "" or n == "Random" or n == "None" then return nil end
-			local path = "/Characters/" .. n .. "/Card.png"
+			local path = DDRCharacterMotions.Card(n)
+			if not path then return nil end
 			local ok, exists = pcall(function() return FILEMAN:DoesFileExist(path) end)
 			if ok and exists then return path end
 			return nil
@@ -131,7 +132,8 @@ local IMAGE_ROWS = {
 			local names = CHARACTER_NAMES_CACHE
 			local n = names and names[i + 1]
 			if n == nil or n == "Random" or n == "None" then return nil end
-			local path = "/Characters/" .. n .. "/Card.png"
+			local path = DDRCharacterMotions.Card(n)
+			if not path then return nil end
 			local ok, exists = pcall(function() return FILEMAN:DoesFileExist(path) end)
 			if ok and exists then return path end
 			return nil
@@ -426,6 +428,7 @@ local function ConfirmFrame()
 			Decide()
 		elseif b == "Back" then
 			answer = false
+			PanelExitSound()
 			Decide()
 		end
 		return true
@@ -1425,6 +1428,7 @@ local function RivalEntryFrame()
 				elseif it.kind == "sa" then SaveAndClose("SA:" .. it.code) end
 			end
 		elseif b == "Back" then
+			PanelExitSound()
 			Close()   -- 保存せず閉じる(何も変えない)
 		end
 	end

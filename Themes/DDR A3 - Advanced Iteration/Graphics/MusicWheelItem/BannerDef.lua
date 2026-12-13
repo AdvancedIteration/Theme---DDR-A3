@@ -113,27 +113,29 @@ M.BAND_OF = {
 	["15 - DDR 2014"]          = "2014",
 	["16 - DDR A"]             = "A",
 }
--- 帯を出さない DDR SELECTION のフォルダ
-M.NO_BAND_BUCKETS = {
-	["DDR 20th Anniversary songs"] = true,
-	["Celebration"]                = true,
-}
+-- These approved songs have absolute assignments, including nine deliberate
+-- no-band entries. Additional txt songs use exact group-name matching only.
+local fixedByPath = assert(loadfile(THEME:GetPathG("", "MusicWheelItem/SelectionBandSongs.lua")))()
+function M.BandKeyFor(song)
+    if not song then return nil end
+    local key=type(DDRSelectionSongKey)=="function" and DDRSelectionSongKey(song:GetSongDir())
+    if key and fixedByPath[key]~=nil then return fixedByPath[key] end
+    return M.BAND_OF[song:GetGroupName()]
+end
 
 local bandCache = {}
 -- 曲 → 帯のフルパス。出さない曲 / 無い素材 / DDR SELECTION 以外のソート では nil。
 function M.BandPathFor(song)
 	if not M.BAND_ENABLE or song == nil then return nil end
 	if not IsSelectionSort() then return nil end
-	-- フォルダ(バケツ)が 20th / Celebration なら出さない。バケツが取れない曲も出さない
+	-- Only songs registered in the txt are eligible; fixed per-song assignments win.
 	local bucket = nil
 	if type(DDRSelectionBucket) == "function" then
 		pcall(function() bucket = DDRSelectionBucket(song) end)
 	end
-	if bucket == nil or M.NO_BAND_BUCKETS[bucket] then return nil end
-	local group = nil
-	pcall(function() group = song:GetGroupName() end)
-	local key = group and M.BAND_OF[group] or nil
-	if key == nil then return nil end
+	if bucket == nil then return nil end
+	local key = M.BandKeyFor(song)
+	if not key then return nil end
 	if bandCache[key] == nil then
 		local ok, p = pcall(function()
 			return THEME:GetPathG("", "MusicWheelItem/VersionBand/" .. key .. ".png", true)

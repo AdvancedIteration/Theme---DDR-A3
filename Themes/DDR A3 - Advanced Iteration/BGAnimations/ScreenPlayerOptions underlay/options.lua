@@ -259,12 +259,17 @@ local function setting(self,screen)
 	if name == "Constant" and AppearanceBlocksConstant(screen) then choice = 0 end
 	local dsf = DDRSelForced(name, choice)
 	if dsf ~= nil then choice = dsf end
+	if name=="Characters" and DanceStageNoneFocused(screen,pn) then choice=#GetAllCharacterNames()-1 end
 	-- プレビュー画像を出す行(PREVIEW_ROWS)は説明欄をその絵に使うので、説明文は出さない。
 	-- IMPORTANT: **metrics の `<行名>Explanation` を false にして消してはいけない。**
 	-- あのメトリックは `ChoiceToText` が「選択肢の文字を出すか」の判定にも使っており、
 	-- false にすると**値の文字ごと消える**(2026-09-14 に ARROW TYPE で踏んだ)。
 	if PREVIEW_ROWS[name] then
-		self:settext("");
+		local key
+		if name=="DanceStage" and GetAllDanceStagesNames()[choice+1]=="NONE" then key="DanceStageNone" end
+		if name=="Characters" and GetAllCharacterNames()[choice+1]=="None" then key="CharacterNone" end
+		self:wrapwidthpixels(EXP_WRAP):zoom(EXP_ZOOM):maxwidth(EXP_MAXWIDTH)
+		self:settext(key and LStr("OptionItemExplanations",key) or "");
 		return;
 	end
 	-- CONSTANT の表示時間は選択肢が 291 個あるので、選択肢ごとではなく行で 1 つの説明にする。
@@ -304,6 +309,7 @@ local function MakeRow(rownames, idx)
          local ok, name = pcall(function() return GetOptionName(sc, idx) end);
          if not ok or type(name) ~= "string" then return false end
          if name:sub(-3) == "Dan" then return true end
+         if name=="Characters" and DanceStageNoneFocused(sc,pn) then return true end
          -- CONSTANT TIME は CONSTANT 行のフォーカスが OFF(0)の間だけロック(本家 DDR WORLD と同じ見た目)。
          -- 値を動かさない側は ScreenPlayerOptions underlay/default.lua(毎フレームの見張り)。
          if name == "ConstantMs" and CONSTANT_ROW_INDEX then
@@ -323,6 +329,7 @@ local function MakeRow(rownames, idx)
      -- END_STOP : この行でその向きへまだ動かせるか(端なら false)。
      -- 取れないときは true(= 従来どおり両方出す)に倒す。
      local function CanMoveInRow(dir)
+         if IsLockedRow() then return false end
          local sc = SCREENMAN:GetTopScreen()
          if not sc then return true end
          local okAll, c, num = pcall(function()
@@ -557,6 +564,7 @@ local function MakeRow(rownames, idx)
                         assistLocked = true
                     end
                     local dsf2 = DDRSelForced(name, choice)
+                    if name=="Characters" and DanceStageNoneFocused(screen,pn) then choice=#GetAllCharacterNames()-1 end
                     if dsf2 ~= nil then choice = dsf2 end
                     local function ChoiceToText(choice)
                         if THEME:GetMetric("ScreenOptionsMaster",name.."Explanation") then
@@ -612,7 +620,7 @@ local function MakeRow(rownames, idx)
 							if choice == 0 then
 								self:settext("Random"):diffuse(color("#06ff06")):diffusetopedge(color("#74ff74"))
 							else
-								self:settext(chars[choice+1]):diffuse(color("1,1,1,1"))
+								self:settext(chars[choice+1]=="None" and "NONE" or chars[choice+1]):diffuse(color("1,1,1,1"))
 							end;
 						elseif GetUserPref("OptionRowGameplayBackground")=='SNCharacters' then
 							if choice == 0 then
@@ -808,10 +816,10 @@ local t = Def.ActorFrame{
 					-- CHARACTER。Random / None と Card.png の無いキャラは出さない。
 					local names = GetAllCharacterNames()
 					local n = names and names[choice+1]
+					if DanceStageNoneFocused(screen,pn) then n="None" end
 					if type(n) == "string" and n ~= "Random" and n ~= "None" then
-						local card = "/Characters/" .. n .. "/Card.png"
-						local okE, exists = pcall(function() return FILEMAN:DoesFileExist(card) end)
-						if okE and exists then path = card end
+						local card = DDRCharacterMotions.Card(n)
+						if card then path = card end
 					end
 				end
 
