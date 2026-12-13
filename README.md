@@ -9,6 +9,7 @@ FEATURES:
 SchneiderAFX,Curilang:DDR A3 Theme
 Razorblade: GrooveRadar system.
 MadkaT,Inorizushi,Takuya20:1st,Extreme, SuperNOVA2,2014 Themes
+GALAXY's movie and music:	Monty_Usui
 
 DDR A3 - Advanced Iteration is a comprehensive overhaul and expansion theme for Project OutFox, built upon the design and code foundations of community themes to bring the arcade DanceDanceRevolution A3 experience home.
 
