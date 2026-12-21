@@ -1,8 +1,8 @@
 #COURSE:六段 (Single);
-#COURSETRANSLIT:6th DAN (Single);
 #BANNER:SP-DAN-6TH.png;
+#COURSETRANSLIT:6th DAN (Single);
 #STYLE:SINGLE;
-#SONG:Dead Heat:hard;
-#SONG:IRON HEART:hard;
-#SONG:STEP MACHINE:hard;
-#SONG:MAX 300:hard;
+#SONG:Dead Heat:Hard;
+#SONG:IRON HEART:Hard;
+#SONG:STEP MACHINE:Hard;
+#SONG:MAX 300:Hard;
