@@ -42,7 +42,6 @@ function T.Restore(where)
         end
     end
     if success then T.saved,T.applied=nil,nil;DDRBookkeeping.WriteFile(marker..".cfg","") end
-    Trace("[DDRTiming] restore "..tostring(where).." success="..tostring(success))
 end
 function T.Apply(where)
     if T.saved or T.Mode()~="DDR" then return end
@@ -66,7 +65,6 @@ function T.Apply(where)
             T.Restore("apply failed");return
         end
     end
-    Trace("[DDRTiming] DDR "..tostring(where).." effective(ms)=17,34,84,124,126 scale="..num("TimingWindowScale"))
 end
 function OptionRowTimingMode()
     return {Name="TimingMode",LayoutType="ShowAllInRow",SelectType="SelectOne",OneChoiceForAllPlayers=true,

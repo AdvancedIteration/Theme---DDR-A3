@@ -12,6 +12,21 @@ local MSG_CHAIN_FACTOR   = 2.05   -- 消え終わりまでに何 sec ぶん掛�
 local MSG_LEAD_SECONDS   = 0.5    -- 最初のノーツの何秒前までに消し切るか
 local MSG_MIN_MEASURE_SEC = 0.30  -- 縮めすぎの下限。0 にすると SetUpdateRate(2/0)=∞ で事故る
 
+-- 専用振付の冒頭。ドア開から GO に切り替わるまで / GO が消え切るまで (参考映像の 60 fps 換算)。
+-- キーは SongDance が実際に組めたペアに返す Song_<id>。未計測の追加曲には代表値を使う。
+local DANCE_INTRO_FRAMES = {
+    Butterfly    = {111, 195},
+    System7      = {117, 204},
+    HP2_029      = { 99, 170}, -- LOVING YOU
+    DanceFloor   = {130, 225},
+    DreamMachine = {112, 194},
+    HP2_028      = {116, 201}, -- INTO YOUR HEART
+    Taj          = {129, 224},
+    HP35         = {209, 288}, -- will
+}
+local DANCE_INTRO_DEFAULT = {117, 204}
+local DANCE_GO_FADE = 0.1 -- message.lua の GoOut (専用振付では等速)
+
 function GetSong()
 	if GAMESTATE:IsCourseMode() then
 		-- コース中でも、曲の切り替わり際などに trail がまだ取れないことがある。
@@ -192,6 +207,56 @@ function SongMeasureSec()
 	end
 	
 	return sec
+end
+
+-- Song:GetFirstBeat() は未選択の難易度も含む。最速値では入らない場合に限り、
+-- 実際に遊ぶ全員の譜面を確認する (Dream Machine は BEGINNER のみ 11 拍、ほかは 8 拍)。
+-- 取得できない場合は安全側の通常表示を維持。ショックアローやフリーズの始点も数える。
+local function DanceIntroFits(limit)
+    local any = false
+    for _, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+        local steps = GAMESTATE:GetCurrentSteps(pn)
+        local td = steps and steps:GetTimingData()
+        local notes = td and DDRCompatPlayerNoteData(pn)
+        if type(notes) ~= "table" then return false end
+        local first
+        for _, note in pairs(notes) do
+            local beat, kind = note[1], note[3]
+            if type(beat) == "number" and kind ~= "TapNoteType_Fake" and kind ~= "TapNoteType_AutoKeysound"
+                and kind ~= "TapNoteType_Empty" and (not first or beat < first) then first = beat end
+        end
+        if not first or td:GetElapsedTimeFromBeat(first) < limit then return false end
+        any = true
+    end
+    return any
+end
+
+-- Init / CurrentSongChanged ではまだ背景が確定していない。ドアが開く On でだけ判定し、
+-- 通常曲・ステージ OFF・汎用振付・読み込み失敗時には元の予約をそのまま使う。
+function SongDanceIntroTiming()
+    local id = type(Motion) == "string" and Motion:match("^Song_(.+)$")
+    if not id or type(Listed) ~= "table" or #Listed ~= 2 then return end
+    if GAMESTATE:IsCourseMode() or GAMESTATE:IsDemonstration() then return end
+    local song = GAMESTATE:GetCurrentSong()
+    if not song or DANCESTAGE_LOADED_SONG ~= song:GetSongDir() or not DANCESTAGE_LOADED_STAGE
+        or DANCESTAGE_LOADED_STAGE == "" or GetUserPref("OptionRowGameplayBackground") ~= "DanceStages"
+        or IsLessonByDJ() or (type(DDRSelectionSkin) == "function" and DDRSelectionSkin()) then return end
+
+    local frames = DANCE_INTRO_FRAMES[id] or DANCE_INTRO_DEFAULT
+    local rate = 1
+    pcall(function()
+        local value = GAMESTATE:GetSongOptionsObject("ModsLevel_Current"):MusicRate()
+        if type(value) == "number" and value > 0 then rate = value end
+    end)
+    local go, finish = frames[1] / (60 * rate), frames[2] / (60 * rate)
+    -- 一歩目までの余白が足りない場合は従来の短縮処理を優先 (Tohoku EVOLVED 等)。
+    local first = song:GetTimingData():GetElapsedTimeFromBeat(song:GetFirstBeat())
+    local limit = (finish + MSG_LEAD_SECONDS) * rate
+    if first < limit then
+        local ok, fits = pcall(DanceIntroFits, limit)
+        if not ok or not fits then return end
+    end
+    return {go = go, hold = finish - go - DANCE_GO_FADE}
 end
 
 function BeginOutDelay()

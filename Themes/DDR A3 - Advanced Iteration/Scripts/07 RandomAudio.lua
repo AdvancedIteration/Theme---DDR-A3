@@ -71,7 +71,6 @@ end
 
 local function fallback(target, reason)
     local playable = read(target, 4) == "OggS"
-    Trace("[RandomAudio] " .. reason .. " playable=" .. tostring(playable) .. " path=" .. target)
     return playable
 end
 
@@ -126,7 +125,6 @@ function DDRRandomAudioPrepare(song, top)
         elseif r[1]=="weight" and r[2]+r[3]>0 then
             local draw=math.random(r[2]+r[3])
             choice=draw<=r[2] and "original.ogg" or "alternate.ogg"
-            Trace("[RandomAudio] rule="..rule.." weights="..r[2]..":"..r[3].." draw="..draw.." choice="..choice)
         else return fallback(target,"invalid managed audio rule") end
     else
         for i,name in ipairs(candidates) do
@@ -154,7 +152,6 @@ function DDRRandomAudioPoll(job)
     if id == job.id then
         if status == "selected" then
             previous[job.target .. (job.rule or "")] = job.choice
-            Trace("[RandomAudio] selected=" .. job.choice .. " path=" .. job.target)
             return true
         end
         return fallback(job.target, "helper " .. status)

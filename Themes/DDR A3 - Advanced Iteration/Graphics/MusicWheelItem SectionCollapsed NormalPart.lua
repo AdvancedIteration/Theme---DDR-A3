@@ -168,37 +168,32 @@ do
 	if ok and type(m) == "table" then FolderBanner = m else Trace("[FolderBanner] 読み込み失敗(バナーは出しません): " .. tostring(m)) end
 end
 -- Banner and bar share the parent scale: focus enlarges them together.
-local function BannerSprite()
+local function BannerLayers()
 	if FolderBanner == nil then return Def.Actor{} end
-	return Def.Sprite{
+	return Def.ActorFrame{
 		Name="EventOpeningBanner",
-		InitCommand=function(s) s:valign(0):visible(false) end,
+		InitCommand=function(s) s:visible(false) end,
 		SetCommand=function(s, p)
 			if p == nil or p.Index == nil then return end
-			s:stoptweening():valign(0):croptop(0):cropbottom(0):x(0):diffusealpha(1)
+			s:stoptweening():diffusealpha(1)
 			local ok, err = pcall(function()
 				local path = FolderBanner.WantFor(p.Text) and FolderBanner.PathFor(p.Text) or nil
-				if path == nil then s:visible(false) return end
-				if s.loaded ~= path then s.loaded = path s:Load(path) end
-				local w = s:GetWidth()
-				local z  = (w and w > 0) and (FolderBanner.BANNER_W / w) or 0.5
-				s.bannerZoom=z
-				s:zoom(z):y(FolderBanner.BANNER_TOP):visible(true)
+				s:visible(FolderBanner.SetBanner(s,p.Text,path))
 			end)
 			if not ok then Trace("[FolderBanner] Set で例外: " .. tostring(err)) s:visible(false) end
 		end,
 		EventFolderClosePrepareCommand=function(s,p)
 			-- Cancel the moving parent's displacement: the image stays at its final position.
-			s.closeCenterY=FolderBanner.BANNER_TOP+s:GetHeight()*(s.bannerZoom or .5)/2
-			s:stoptweening():valign(.5):xy(p.DeltaX,s.closeCenterY+p.DeltaY):zoomy(0)
+			s:stoptweening():xy(p.DeltaX,(s.closeCenterY or FolderBanner.BANNER_TOP)+p.DeltaY):zoomy(0)
 		end,
 		EventFolderCloseCommand=function(s,p)
-			s:stoptweening():linear(p.Seconds):xy(0,s.closeCenterY or FolderBanner.BANNER_TOP):zoomy(s.bannerZoom or .5)
+			s:stoptweening():linear(p.Seconds):xy(0,s.closeCenterY or FolderBanner.BANNER_TOP):zoomy(1)
 		end,
 		EventFolderCloseCancelCommand=function(s)
-			s:stoptweening():valign(0):xy(0,FolderBanner.BANNER_TOP):zoomy(s.bannerZoom or .5)
+			s:stoptweening():xy(0,s.closeCenterY or FolderBanner.BANNER_TOP):zoomy(1)
 		end,
-		WheelFlashCommand=function(s) GlowFlash(s) end,
+		Def.Sprite{Name="Art", WheelFlashCommand=GlowFlash},
+		Def.Sprite{Name="EventFrame", WheelFlashCommand=GlowFlash},
 	}
 end
 
@@ -234,7 +229,7 @@ return Def.ActorFrame {
 			GridPad.Apply(self, params, "SectionCollapsed", 0, 0);
 		end,
 		-- バナーはバーより先に足す(= バーの下に描かれる。本家はバーの下端がバナーに少しかぶる)
-		BannerSprite();
+		BannerLayers();
 		Def.Sprite{
 			Texture=THEME:GetPathG("","MusicWheelItem/"..Model().."normal"),
             SetMessageCommand=function(s,p)
@@ -258,7 +253,7 @@ return Def.ActorFrame {
 		(GHOST_ENABLE and WideLamp.GHOST_LAYERS) and GhostFrame(1, WideLamp.GHOST_LAYERS[1]) or Def.Actor{};
 		(GHOST_ENABLE and WideLamp.GHOST_LAYERS and WideLamp.GHOST_LAYERS[2]) and GhostFrame(-1, WideLamp.GHOST_LAYERS[2]) or Def.Actor{};
 		(GHOST_ENABLE and WideLamp.GHOST_LAYERS and WideLamp.GHOST_LAYERS[2]) and GhostFrame(1, WideLamp.GHOST_LAYERS[2]) or Def.Actor{};
-		LoadFont("_dfghsgothic-w9 20px")..{
+		LoadFont("Japanese/_dfghsgothic-w9 20px")..{
 			InitCommand=function(s) s:maxwidth(320) end,
 			WheelFlashCommand=function(s) GlowFlash(s) end,
 			SetCommand=function(self,params)

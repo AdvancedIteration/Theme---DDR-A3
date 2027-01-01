@@ -142,7 +142,6 @@ local function LangLoad(name)
 			end
 		end
 	else
-		Trace("[Options] Languages/"..name..".ini が読めません。エンジンの言語で出します")
 	end
 	LangCache[name] = t
 	return t
@@ -182,6 +181,8 @@ local PREVIEW_ROWS = {
 	Characters    = { crop = { l = (1-0.775)/2, r = (1-0.775)/2, t = 0.085, b = 1 - 0.775 - 0.085 } },
 	ArrowTypePlay = { crop = { l = 0,           r = 0,           t = 0,     b = 0     }, maxzoom = 1 },
 }
+
+PREVIEW_ROWS.CharacterOutfit = PREVIEW_ROWS.Characters
 
 local CONSTANT_ROW_INDEX = nil
 for i, key in ipairs(rownames) do
@@ -259,7 +260,6 @@ local function setting(self,screen)
 	if name == "Constant" and AppearanceBlocksConstant(screen) then choice = 0 end
 	local dsf = DDRSelForced(name, choice)
 	if dsf ~= nil then choice = dsf end
-	if name=="Characters" and DanceStageNoneFocused(screen,pn) then choice=#GetAllCharacterNames()-1 end
 	-- プレビュー画像を出す行(PREVIEW_ROWS)は説明欄をその絵に使うので、説明文は出さない。
 	-- IMPORTANT: **metrics の `<行名>Explanation` を false にして消してはいけない。**
 	-- あのメトリックは `ChoiceToText` が「選択肢の文字を出すか」の判定にも使っており、
@@ -267,7 +267,7 @@ local function setting(self,screen)
 	if PREVIEW_ROWS[name] then
 		local key
 		if name=="DanceStage" and GetAllDanceStagesNames()[choice+1]=="NONE" then key="DanceStageNone" end
-		if name=="Characters" and GetAllCharacterNames()[choice+1]=="None" then key="CharacterNone" end
+		if (name=="Characters" or name=="CharacterOutfit") and DDRCharacterOutfits.PlaySelection(screen,pn).name=="NONE" then key="CharacterNone" end
 		self:wrapwidthpixels(EXP_WRAP):zoom(EXP_ZOOM):maxwidth(EXP_MAXWIDTH)
 		self:settext(key and LStr("OptionItemExplanations",key) or "");
 		return;
@@ -310,6 +310,7 @@ local function MakeRow(rownames, idx)
          if not ok or type(name) ~= "string" then return false end
          if name:sub(-3) == "Dan" then return true end
          if name=="Characters" and DanceStageNoneFocused(sc,pn) then return true end
+         if name=="CharacterOutfit" then return #DDRCharacterOutfits.PlaySelection(sc,pn).labels==1 end
          -- CONSTANT TIME は CONSTANT 行のフォーカスが OFF(0)の間だけロック(本家 DDR WORLD と同じ見た目)。
          -- 値を動かさない側は ScreenPlayerOptions underlay/default.lua(毎フレームの見張り)。
          if name == "ConstantMs" and CONSTANT_ROW_INDEX then
@@ -334,6 +335,10 @@ local function MakeRow(rownames, idx)
          if not sc then return true end
          local okAll, c, num = pcall(function()
              local row = sc:GetOptionRow(idx-1)
+             if row:GetName()=="CharacterOutfit" then
+                 local g, slot = DDRCharacterOutfits.PlaySelection(sc,pn)
+                 return slot-1, #g.labels
+             end
              return row:GetChoiceInRowWithFocus(pn), row:GetNumChoices()
          end)
          if not okAll or type(c) ~= "number" or type(num) ~= "number" then return true end
@@ -564,7 +569,6 @@ local function MakeRow(rownames, idx)
                         assistLocked = true
                     end
                     local dsf2 = DDRSelForced(name, choice)
-                    if name=="Characters" and DanceStageNoneFocused(screen,pn) then choice=#GetAllCharacterNames()-1 end
                     if dsf2 ~= nil then choice = dsf2 end
                     local function ChoiceToText(choice)
                         if THEME:GetMetric("ScreenOptionsMaster",name.."Explanation") then
@@ -575,7 +579,7 @@ local function MakeRow(rownames, idx)
                             return ""
                         end
                     end
-					if name ~= "NoteSkins" and name ~= "DanceStage" and name ~= "Characters" and name ~= "VisualDelaySeconds" and name ~= "ConstantMs" then
+					if name ~= "NoteSkins" and name ~= "DanceStage" and name ~= "Characters" and name ~= "CharacterOutfit" and name ~= "VisualDelaySeconds" and name ~= "ConstantMs" then
 						--normal option, handle default choice coloring.
                         local ChoiceText = ChoiceToText(choice)
                         --for most options, 0 is the default choice, for Speed it is 3.
@@ -614,14 +618,14 @@ local function MakeRow(rownames, idx)
 						else		
 							self:settext(DanceStagesNames[choice+1]):diffuse(color("1,1,1,1"))
 						end
-					elseif name == "Characters" then
+					elseif name == "Characters" or name == "CharacterOutfit" then
 						if GetUserPref("OptionRowGameplayBackground")=='DanceStages' then
-							local chars = GetAllCharacterNames()
-							if choice == 0 then
-								self:settext("Random"):diffuse(color("#06ff06")):diffusetopedge(color("#74ff74"))
-							else
-								self:settext(chars[choice+1]=="None" and "NONE" or chars[choice+1]):diffuse(color("1,1,1,1"))
-							end;
+							local g, slot = DDRCharacterOutfits.PlaySelection(screen,pn)
+							local text = name == "Characters" and g.name or g.labels[slot]
+							self:settext(text):diffuse(color("1,1,1,1"))
+							if name == "Characters" and g.name == "RANDOM" then
+								self:diffuse(color("#06ff06")):diffusetopedge(color("#74ff74"))
+							end
 						elseif GetUserPref("OptionRowGameplayBackground")=='SNCharacters' then
 							if choice == 0 then
 								self:settext("OFF"):diffuse(color("#06ff06")):diffusetopedge(color("#74ff74"))
@@ -813,14 +817,8 @@ local t = Def.ActorFrame{
 						if okP and got ~= nil and got ~= "" then path = got end
 					end
 				else
-					-- CHARACTER。Random / None と Card.png の無いキャラは出さない。
-					local names = GetAllCharacterNames()
-					local n = names and names[choice+1]
-					if DanceStageNoneFocused(screen,pn) then n="None" end
-					if type(n) == "string" and n ~= "Random" and n ~= "None" then
-						local card = DDRCharacterMotions.Card(n)
-						if card then path = card end
-					end
+					local g, slot = DDRCharacterOutfits.PlaySelection(screen,pn)
+					path = DDRCharacterMotions.Card(DDRCharacterOutfits.Preview(g,slot))
 				end
 
 				if path == nil or path == "" then s:visible(false) return end
@@ -870,8 +868,6 @@ local t = Def.ActorFrame{
 						local list = displayRoot:GetChild("ListScroller")
 						local dest = "?"
 						if list then pcall(function() dest = tostring(list:GetDestinationItem()) end) end
-						Trace("[OptionsSync] pn=" .. tostring(pn) .. " native=" .. state
-							.. " notifiedRow=" .. tostring(notifiedRow) .. " destination=" .. dest)
 					end
 				end
 			end)

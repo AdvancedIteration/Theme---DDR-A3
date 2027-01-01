@@ -84,7 +84,6 @@ local function settings()
         end
     end
     C.settings=out
-    Trace("[LegacyBG] settings enabled=" .. tostring(out.enabled) .. " " .. C.configPath)
     return out
 end
 local function songSource()
@@ -784,4 +783,3 @@ function LoadActorFunc(path, level)
     end
 end
 C.loader = LoadActorFunc
-Trace("[LegacyBG] adapter ready (explicit legacy references, revision 6 / parent-origin correction)")

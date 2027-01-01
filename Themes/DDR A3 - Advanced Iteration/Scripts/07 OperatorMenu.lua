@@ -117,7 +117,6 @@ function O.MenuActor(name)
             -- ScreenOptionsMaster established it; our category screen must do so too.
             if GAMESTATE:GetNumSidesJoined()==0 then DDRPayJoin(PLAYER_1)end
             screen=SCREENMAN:GetTopScreen();draw()
-            Trace("[OperatorMenu] open "..name.." selection="..cur)
             callback=function(e)
                 if leaving or SCREENMAN:GetTopScreen()~=screen or screen:IsTransitioning() then return false end
                 if e.type~="InputEventType_FirstPress" and e.type~="InputEventType_Repeat" then return false end

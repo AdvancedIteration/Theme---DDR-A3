@@ -38,15 +38,12 @@ return Def.ActorFrame {
 			-- Skip確定後は選曲画面を待つEXTRA進出用カバーを開始しない。
 			return
 		elseif Need("GalaxyExtraDoorNeeded") then
-			Trace("[Galaxy] Extra へドアで渡します(" .. tostring(DOOR_SECONDS) .. " 秒)")
 			MESSAGEMAN:Broadcast("ScreenCover", { op = "close", kind = "door", openOn = OPEN_ON })
 			s:sleep(DOOR_SECONDS)
 		elseif Need("GalaxyEncoreWhiteNeeded") then
-			Trace("[Galaxy] Encore へ白で渡します(" .. tostring(WHITE_SECONDS) .. " 秒)")
 			MESSAGEMAN:Broadcast("ScreenCover", { op = "close", kind = "white", openOn = OPEN_ON })
 			s:sleep(WHITE_SECONDS)
 		else
-			Trace("[Galaxy] リザルトの退場は従来どおり(演出なし)")
 		end
 	end,
 

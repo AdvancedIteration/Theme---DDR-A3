@@ -24,6 +24,7 @@ PENDING_COURSE_SCREEN = nil
 -- GUEST : ゲストのジャンルソート開始はセッションの最初の 1 回だけ(→ Scripts/07 Card.lua)
 GUEST_SORT_APPLIED = false
 if type(PickupResetSession)=="function" then PickupResetSession() end
+if type(EventResetSession)=="function" then EventResetSession() end
 
 -- LEVEL_SORT_ALL : 新レベルソートの「最後に見ていた譜面」は前のセッションから持ち越さない(→ Scripts/07 LevelSortAll.lua)
 LEVEL_SORT_LAST = nil
@@ -113,7 +114,6 @@ return Def.ActorFrame{
 	Def.Actor{
 		InitCommand=function(s)
 			if type(LeagueLoginAllPlayers) ~= "function" then
-				Trace("[League] LeagueLoginAllPlayers がありません。Scripts/07 League.lua を読むには再起動が要ります")
 				return
 			end
 			local ok, err = pcall(LeagueLoginAllPlayers)
@@ -137,8 +137,6 @@ return Def.ActorFrame{
 	Def.Actor{
 		InitCommand=function(s)
 			local ok, err = pcall(function() THEME:ReloadMetrics() end)
-			Trace("[Metrics] ログイン後の再評価 ok=" .. tostring(ok)
-				.. (ok and "" or (" err=" .. tostring(err))))
 			-- ガイドラインのメトリックが「いま何で焼かれているか」を控える。
 			-- ScreenStageInformation in.lua が、値が変わるときだけ読み直すのに使う。
 			if type(GuidelineMetric) == "function" then

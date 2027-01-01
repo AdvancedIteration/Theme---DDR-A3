@@ -418,7 +418,7 @@ function OptionNumber()
 			-- ALL は「本家準拠を度外視した全部入り」という位置付けなので出す(2026-09-14 ユーザー判断)。
 			-- 行名は "DanceStage"(metrics のキーは SelectStage)。値の描画と
 			-- プレビューは ScreenPlayerOptions underlay/options.lua。
-			full = full .. ",SelectStage,CharacterPlay"
+			full = full .. ",SelectStage,CharacterPlay,OutfitPlay"
 		end
 	end
 	if type(IsDanCourse) == "function" and IsDanCourse() then
@@ -552,8 +552,6 @@ function ValidatePlayerNoteSkin(pn, where)
 		end
 		values[#values+1] = level .. "=" .. tostring(name)
 	end
-	Trace("[NoteSkinCompat] " .. tostring(where) .. " player=" .. tostring(pn)
-		.. " NTOption=" .. tostring(mode) .. " " .. table.concat(values, " "))
 end
 
 function NoteSkinOption()
@@ -735,7 +733,7 @@ end
 -- 使用キャラクター。FilterReadPref と同じ優先順位:
 --   1. プロファイルの Option.Character(PLAYER SETTING で設定)
 --   2. 無ければ共通設定 SelectCharacter<pn>(SYSTEM SETTING = ゲスト用の既定)
--- 値は "Random" またはキャラクターのフォルダ名。
+-- 固定衣装はフォルダ名。衣装だけの Random はステージごとに一度だけ解決する。
 -- プロファイルに入っている名前のフォルダが消えていたら "Random" に倒す
 -- (存在しない名前で GAMESTATE:SetCharacter するとハードエラーになるため)。
 --
@@ -749,6 +747,10 @@ function CharacterReadPref(pn)
 	-- ゲストはセッションの間だけ(初期値 Random。→ Scripts/07 Card.lua)
 	local isGuest, gv = GuestValue(pn, "Character")
 	if isGuest then val = gv end
+	if type(val) ~= "string" or val == "" then val = GetUserPref("SelectCharacter" .. pn) end
+	if DDRCharacterOutfits and DDRCharacterOutfits.IsRandom(val) then
+		return DDRCharacterOutfits.Resolve(pn, val)
+	end
 	if type(val) == "string" and val ~= "" then
 		if val == "Random" or val == "None" then return val end
 		if FILEMAN:DoesFileExist("/Characters/" .. val .. "/character.ini") then
@@ -757,9 +759,7 @@ function CharacterReadPref(pn)
 		Trace("[Character] プロファイルのキャラクター '" .. val .. "' が見つからないため Random にします")
 		return "Random"
 	end
-	-- IMPORTANT: キーは "SelectCharacter"..pn(pn は PlayerNumber_P1 そのもの)。
-	-- 共通設定側の行がそう保存しているので、短縮名にすると別キーになり読めない。
-	return GetUserPref("SelectCharacter" .. pn)
+	return "Random"
 end
 
 function StreamingMode()

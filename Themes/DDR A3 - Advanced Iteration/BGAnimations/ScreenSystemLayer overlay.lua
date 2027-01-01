@@ -332,7 +332,6 @@ t[#t+1] = Def.ActorFrame{
 t[#t+1]=Def.ActorFrame{
     Name="TransitionStartJoinPump",
     InitCommand=function(s)
-        Trace("[StartJoin] transition input pump installed")
         s:SetUpdateFunction(function()
             local top=SCREENMAN:GetTopScreen()
             if not top then return end
@@ -344,7 +343,6 @@ t[#t+1]=Def.ActorFrame{
             top:lockinput(0)
             if s.unlockedScreen~=top then
                 s.unlockedScreen=top
-                Trace("[StartJoin] transition input unlocked screen="..name)
             end
         end)
     end,
@@ -381,7 +379,6 @@ t[#t+1]=Def.ActorFrame{
    return DDROperator.BookkeepingInput(top,event)
   end
   layer:AddInputCallback(s.callback)
-  Trace("[OperatorBookkeeping] SystemLayer input bound")
  end,
  OffCommand=function(s)if s.layer and s.callback then pcall(function()s.layer:RemoveInputCallback(s.callback)end)end end,
 }

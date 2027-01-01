@@ -65,7 +65,6 @@ function RankSortBuild(pn)
 		data.folders[i],data.levels[i],data.labels[i]=entries,i,LABELS[rank]
 		data.count=data.count+#entries
 	end
-	Trace(string.format("[RankSort] %s %s 譜面=%d フォルダ=%d guest=%s",tostring(pn),st,data.count,#ranks,tostring(not PROFILEMAN:IsPersistentProfile(pn))))
 	return data
 end
 function RankSortGo(name)

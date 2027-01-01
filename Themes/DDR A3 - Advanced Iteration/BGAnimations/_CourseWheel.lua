@@ -238,7 +238,6 @@ local function CourseStyleTag(course)
 	-- GetCourseDir がファイルパスを返すかはログで確認する。
 	local dir = ""
 	pcall(function() dir = tostring(course:GetCourseDir()) end)
-	Trace(string.format("[" .. LOG_TAG .. "] no style tag: %s dir=%s", title, dir))
 	local name = dir:lower():gsub("\\", "/"):match("([^/]+)$") or ""
 	if name:match("%(doubles?%)") then return "double" end
 	if name:match("%(singles?%)") then return "single" end
@@ -260,6 +259,8 @@ end
 -- 段位グループのコースを集める
 local function LoadDanCourses()
 	local list = {}
+	local seriesOnly = ReadPrefFromFile("DDRSeriesOnly") == "On"
+	local playable = {}
 
 	-- グループ指定があるならまずそれで取得を試みる
 	local ok, courses = false, nil
@@ -286,10 +287,17 @@ local function LoadDanCourses()
 	local wantDouble = StyleIsDouble()
 	for _, c in ipairs(courses) do
 		local tag = (not cfg.GroupFolders or IsDanCourseObject(c)) and CourseStyleTag(c) or nil
-		if DDRIsCourseAvailable(c) and (tag == nil or (tag == "double") == wantDouble) then
-			local tr = TrailFor(c)
-			if tr then
-				list[#list+1] = { course = c, trail = tr }
+		if DDRIsCourseAvailable(c, seriesOnly) and (tag == nil or (tag == "double") == wantDouble) then
+			-- Prove each folder is nonempty, then defer its other trails to expansion.
+			local group = cfg.GroupFolders and (c:GetGroupName() or "")
+			if group and playable[group] then
+				list[#list+1] = { course = c }
+			else
+				local tr = TrailFor(c)
+				if tr then
+					if group then playable[group] = true end
+					list[#list+1] = { course = c, trail = tr }
+				end
 			end
 		end
 	end
@@ -321,9 +329,6 @@ local function LoadDanCourses()
 		return ta < tb
 	end)
 
-	Trace(string.format("[" .. LOG_TAG .. "] group=%s courses=%d style=%s",
-		tostring(GROUP or ("not " .. tostring(EXCLUDE_GROUP))), #list,
-		tostring(GAMESTATE:GetCurrentStyle() and GAMESTATE:GetCurrentStyle():GetStepsType())))
 
 	return list
 end
@@ -336,7 +341,6 @@ local storedStyle = getenv("ForceStyle")
 if storedStyle then
 	pcall(function() GAMESTATE:SetCurrentStyle(storedStyle) end)
 	setenv("ForceStyle", nil)
-	Trace("[" .. LOG_TAG .. "] style applied: " .. tostring(storedStyle))
 end
 
 local Courses = LoadDanCourses()
@@ -381,6 +385,17 @@ local hasCourseEntries = #Courses > 0
 -- 同じホイールに混ぜられない。その代わりとして、コース/段位の画面からも
 -- 同じカテゴリを選べるようにし、選んだら選曲画面へ戻ってソートを当てる。
 -- 並び順と内訳は Scripts/04 DanSelect.lua の MODEMENU_ORDER。
+function CoursePrefetch.ResolveGroup(name)
+	local entries = groups[name]
+	if entries.resolved then return entries end
+	local valid = { resolved = true }
+	for _, entry in ipairs(entries) do
+		entry.trail = entry.trail or TrailFor(entry.course)
+		if entry.trail then valid[#valid+1] = entry end
+	end
+	groups[name] = valid
+	return valid
+end
 local function BuildCourseItems()
 	wheelShift=0
 	local entries = courseEntries
@@ -388,7 +403,9 @@ local function BuildCourseItems()
 		entries = {}
 		for _, name in ipairs(groupNames) do
 			entries[#entries+1] = { folder = name }
-			if openGroup == name then for _, entry in ipairs(groups[name]) do entries[#entries+1] = entry end end
+			if openGroup == name then
+				for _, entry in ipairs(CoursePrefetch.ResolveGroup(name)) do entries[#entries+1] = entry end
+			end
 		end
 	end
 	local n = 0
@@ -406,7 +423,6 @@ local function BuildCourseItems()
 			end
 		end
 	else Courses = entries end
-	Trace("[" .. LOG_TAG .. "] categories=" .. tostring(n))
 	categoryCount = n
 end
 BuildCourseItems()
@@ -553,7 +569,6 @@ local function HandleStyleChange()
 	end
 
 	local target = (cur == "double") and "single" or "double"
-	Trace("[" .. LOG_TAG .. "] style change: " .. cur .. " -> " .. target)
 	pressed = {}
 	setenv("ForceStyle", target)
 	if cfg.Embedded then
@@ -700,7 +715,6 @@ local function SyncGameState()
 		MESSAGEMAN:Broadcast("CurrentTrail" .. ToEnumShortString(pn) .. "Changed")
 	end
 
-	Trace("[" .. LOG_TAG .. "] sync: " .. tostring(e.course:GetDisplayFullTitle()))
 end
 
 -- 画面のアクターが生成される前に GAMESTATE を確定させておく。
@@ -731,7 +745,6 @@ local function EnforceDanModifiers()
 	-- フレアはテーマ独自のグローバルなので別途落とす
 	-- (ApplyPreferredModifiers はエンジンのゲージ種別しか変えない)。
 	FlareMode = nil
-	Trace("[" .. LOG_TAG .. "] dan mods forced: " .. DAN_FORCED_MODS)
 end
 
 -- ---------------- カテゴリにカーソルがあるときの空表示 ----------------
@@ -792,8 +805,6 @@ local function ToggleGroup(self, name)
 	UpdateGroupMode()
 	BuildCourseItems()
 	for i, entry in ipairs(Courses) do if entry.folder == name then Cur = i break end end
-	Trace(string.format("[CourseGroups] open=%s focus=%s dan=%s items=%d",
-		tostring(openGroup), tostring(name), tostring(OPTION_LOCK), #Courses))
 	SOUND:PlayOnce(THEME:GetPathS("MusicWheel", openGroup and "expand" or "collapse"))
 	BroadcastGroup()
 	BroadcastRowKind()
@@ -853,7 +864,6 @@ end
 local function JumpToCourse(self, idx)
 	if #Courses == 0 then return end
 	Cur = Wrap(idx)
-	Trace("[" .. LOG_TAG .. "] menu timer: カテゴリの上なので先頭のコースへ " .. tostring(Cur))
 	BroadcastRowKind()
 	SyncGameState()
 	BuildDiffList()
@@ -939,8 +949,6 @@ local function InputHandler(self)
 			if key == lastDevice and (now - lastDeviceTime) < DEDUPE_SECONDS then return end
 			lastDevice, lastDeviceTime = key, now
 			if t == "FirstPress" then
-				Trace("[" .. LOG_TAG .. "] foot " .. btn .. " pn=" .. tostring(event.PlayerNumber)
-					.. " dev=" .. tostring(dev) .. " phase=" .. tostring(Phase))
 			end
 		end
 
@@ -1004,6 +1012,13 @@ end
 -- Compile each card module once, then execute it for a fresh per-player definition.
 local courseGradeFactory=assert(loadfile(THEME:GetPathG("MusicWheelItem", "Course NormalPart/grade.lua")))
 local courseDiffFactory=assert(loadfile(THEME:GetPathG("MusicWheelItem", "Course NormalPart/diff.lua")))
+-- Stateless actor definitions can be instantiated for every row. Runtime
+-- state is on the individual actors, unlike the per-card difficulty closure.
+if cfg.GroupFolders then
+	CoursePrefetch.closed = loadfile(THEME:GetPathG("", "MusicWheelItem SectionCollapsed NormalPart.lua"))() .. { Name = "Closed" }
+	CoursePrefetch.opened = loadfile(THEME:GetPathG("", "MusicWheelItem SectionExpanded NormalPart.lua"))() .. { Name = "Opened" }
+end
+CoursePrefetch.model = Model()
 local function Row(i)
 	local offset = i - CENTER_ROW
 	local function UpdateOffset() offset=((i-1-wheelShift)%VISIBLE_ROWS)+1-CENTER_ROW end
@@ -1085,7 +1100,7 @@ local function Row(i)
 		},
 		-- カード枠
 		Def.Sprite{
-			Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..Model().."card"),
+			Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..CoursePrefetch.model.."card"),
 			InitCommand = function(s) s:zoom(CARD_ZOOM) end,
             CoursePrepareAppearCommand=function(s) s:stoptweening():zoom(CARD_ZOOM*OPEN_ZOOM_FROM) end,
             CourseAppearCommand=function(s)
@@ -1095,7 +1110,7 @@ local function Row(i)
 		},
 		-- 登場の白発光(card と同じ形の glow)。画面に入ったとき 1 回
 		Def.Sprite{
-			Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..Model().."card"),
+			Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..CoursePrefetch.model.."card"),
 			InitCommand = function(s) s:zoom(CARD_ZOOM):diffusealpha(0):glow(1,1,1,0) end,
             CoursePrepareAppearCommand=function(s) s:stoptweening():zoom(CARD_ZOOM*OPEN_ZOOM_FROM):glow(1,1,1,1) end,
 			CourseAppearCommand = function(s)
@@ -1116,7 +1131,7 @@ local function Row(i)
 			InitCommand = function(s) s:visible(offset == 0) end,
 			RedrawCommand=function(s) UpdateOffset();s:visible(offset==0) end,
 			Def.Sprite{
-				Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..Model().."high"),
+				Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..CoursePrefetch.model.."high"),
 				InitCommand = function(s) s:zoom(CARD_ZOOM)
 					s:diffuseramp():effectcolor1(color("1,1,1,0.2")):effectcolor2(color("1,1,1,1")):effectperiod(0.5)
 				end,
@@ -1126,7 +1141,7 @@ local function Row(i)
 					s:diffuseramp():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,1")):effectperiod(0.5)
 				end,
 				Def.Sprite{
-					Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..Model().."line"),
+					Texture = THEME:GetPathG("MusicWheelItem", "Course NormalPart/"..CoursePrefetch.model.."line"),
 					InitCommand = function(s) s:zoom(CARD_ZOOM)
 						s:thump(1):effectmagnitude(1.1, 1, 0):effectperiod(0.5)
 					end,
@@ -1179,7 +1194,7 @@ local function Row(i)
 	-- 左右のカーソル矢印(選択中のみ)
 	for k = 1, 2 do
 		card[#card+1] = Def.Sprite{
-			Texture = THEME:GetPathG("", "_shared/"..Model().."cursor"),
+			Texture = THEME:GetPathG("", "_shared/"..CoursePrefetch.model.."cursor"),
 			InitCommand = function(s)
 				s:x(k == 1 and -CURSOR_X or CURSOR_X):zoom(1.85):rotationy(k == 2 and 180 or 0)
 				s:visible(offset == 0)
@@ -1267,6 +1282,7 @@ local function Row(i)
 			InitCommand = function(s) s:zoom(CS.TEXT_ZOOM):maxwidth(CS.TEXT_MAXWIDTH) end,
 			RedrawCommand = function(s)
 				local e = CatEntry()
+				s:zoom(CS.DisplayTextZoom())
 				-- ロゴを出すカテゴリ(DDR SELECTION)では文字を出さない
 				if e ~= nil and CatLogoPath(e.category) then s:settext("") return end
 				if e ~= nil then s:settext((CS.DisplayLabel or CS.Label)(e.category)) end
@@ -1298,7 +1314,7 @@ local function Row(i)
 	-- 左右のカーソル矢印(選択中のみ)
 	for k = 1, 2 do
 		cat[#cat + 1] = Def.Sprite{
-			Texture = THEME:GetPathG("", "_shared/"..Model().."cursor"),
+			Texture = THEME:GetPathG("", "_shared/"..CoursePrefetch.model.."cursor"),
 			InitCommand = function(s)
 				s:x(k == 1 and -CS.CURSOR_X or CS.CURSOR_X)
 				s:zoom(CS.CURSOR_ZOOM):rotationy(k == 2 and 180 or 0)
@@ -1345,8 +1361,8 @@ local function Row(i)
 			local e = RawEntry()
 			if not cfg.StyleCardLayout and e and e.folder ~= nil then s:playcommand("WheelFlash") end
 		end,
-		loadfile(THEME:GetPathG("", "MusicWheelItem SectionCollapsed NormalPart.lua"))() .. { Name = "Closed" },
-		loadfile(THEME:GetPathG("", "MusicWheelItem SectionExpanded NormalPart.lua"))() .. { Name = "Opened" },
+		CoursePrefetch.closed,
+		CoursePrefetch.opened,
 	} end
 	return Def.ActorFrame{ card, cat, cfg.GroupFolders and folder or Def.Actor{} }
 end
@@ -1372,14 +1388,6 @@ local function CancelToPrev(reason)
 	-- prev= はテーマが指定した戻り先、top= は今のトップ画面。
 	-- 積まれた画面から SetNewScreen で来た場合、Cancel() は指定を無視して
 	-- 下の画面へポップするため、ログでどちらが起きたか切り分けられるようにする。
-	Trace(string.format(
-		"[" .. LOG_TAG .. "] cancel(%s): prev=%s top=%s playmode=%s hasCourse=%s IsCourseMode=%s",
-		reason,
-		tostring(PREV_SCREEN),
-		Safe(function() return SCREENMAN:GetTopScreen():GetName() end),
-		Safe(function() return GAMESTATE:GetPlayMode() end),
-		Safe(function() return GAMESTATE:GetCurrentCourse() ~= nil end),
-		Safe(function() return GAMESTATE:IsCourseMode() end)))
 
 	SCREENMAN:GetTopScreen():Cancel()
 end
@@ -1578,7 +1586,6 @@ DiffMove = function(self, dir, pn)
 		SharePreferred(pn, order[ni])
 		SOUND:PlayOnce(THEME:GetPathS("", "ScreenSelectMusic difficulty harder"))
 		MESSAGEMAN:Broadcast("CourseCategoryDiffChanged", { Player = pn })
-		Trace("[" .. LOG_TAG .. "] カテゴリで難易度 " .. ToEnumShortString(pn) .. " -> " .. tostring(order[ni]))
 		return
 	end
 	local n = #DiffList
@@ -1593,7 +1600,6 @@ DiffMove = function(self, dir, pn)
 	DiffPreferred[pn] = DiffSelectedDiff(pn)
 	SharePreferred(pn, DiffPreferred[pn])
 	ApplyDiffTrail(pn)
-	Trace("[" .. LOG_TAG .. "] diff move " .. ToEnumShortString(pn) .. " -> " .. tostring(DiffPreferred[pn]))
 
 	self:playcommand("DiffLayout")
 end
@@ -1645,7 +1651,6 @@ local function DiffDecide(self, pn, silent, go)
 	-- 選び直された難易度をプレイに反映する
 	ApplyDiffTrail(pn)
 	if not silent then SOUND:PlayOnce(THEME:GetPathS("Common", "start")) end
-	Trace("[" .. LOG_TAG .. "] diff decided " .. ToEnumShortString(pn) .. " " .. tostring(DiffSelectedDiff(pn)))
 
 	local frame = self:GetChild("DiffFrame" .. ToEnumShortString(pn))
 	if frame then frame:playcommand("DiffDecide") end
@@ -1659,7 +1664,6 @@ local function DiffUndecide(self, pn)
 	DiffDecided[pn] = false
 	local frame = self:GetChild("DiffFrame" .. ToEnumShortString(pn))
 	if frame then frame:playcommand("DiffUndecide") end
-	Trace("[" .. LOG_TAG .. "] diff undecided " .. ToEnumShortString(pn))
 end
 
 -- HOLD : 難易度パネルで Start を押した。OK を出すだけで、まだ進まない(離した瞬間に進む)。
@@ -1669,7 +1673,6 @@ function DiffStartPress(self, pn)
 	if Locked or not IsHumanPlayer(pn) then return end
 	if DiffDecided[pn] then
 		StartHold[pn] = nil
-		Trace("[" .. LOG_TAG .. "] diff repress -> options " .. ToEnumShortString(pn))
 		-- 本家どおり全員の決定を取り消す(2026-10-02。相手の OK が残ったまま操作不能になっていた)
 		for _, p in ipairs(GAMESTATE:GetHumanPlayers()) do DiffUndecide(self, p) end
 		self:playcommand("OpenOptions")
@@ -1687,7 +1690,6 @@ function DiffStartRepeat(self, pn)
 	if not t0 then return end
 	if GetTimeSinceStart() - t0 < START_HOLD_TIME then return end
 	StartHold[pn] = nil
-	Trace("[" .. LOG_TAG .. "] diff hold -> options " .. ToEnumShortString(pn))
 	-- 本家どおり全員の決定を取り消す(2026-10-02。相手の OK が残ったまま操作不能になっていた)
 	for _, p in ipairs(GAMESTATE:GetHumanPlayers()) do DiffUndecide(self, p) end
 	self:playcommand("OpenOptions")
@@ -1701,8 +1703,6 @@ function DiffStartRelease(self, pn)
 	StartHold[pn] = nil
 	if Locked then return end
 	local held = GetTimeSinceStart() - t0
-	Trace(string.format("[" .. LOG_TAG .. "] diff release %s held=%.2f decided=%s all=%s",
-		ToEnumShortString(pn), held, tostring(DiffDecided[pn] and true or false), tostring(AllDiffDecided())))
 	if held < START_HOLD_TIME and DiffDecided[pn] then TryDiffGo(self) end
 end
 
@@ -1727,7 +1727,6 @@ local t = Def.ActorFrame{
 		if PENDING_CATEGORY == SELF_ITEM then
 			for i, entry in ipairs(Courses) do if entry.isSelf then Cur = i break end end
 			if type(TakePendingCategory) == "function" then TakePendingCategory() end
-			Trace("[" .. LOG_TAG .. "] 開始(ソートボタン) " .. tostring(SELF_ITEM))
 		elseif cfg.InitialCourse then
 			local found = false
 			for i, entry in ipairs(Courses) do if entry.course == cfg.InitialCourse then Cur = i; found = true; break end end
@@ -1773,7 +1772,6 @@ local t = Def.ActorFrame{
 		-- 通常のdeltaへ戻った更新の末尾（子のUpdate後）から開始する。
 		if cfg.StyleCardLayout then
             local reordered = not SameCourseCardLayout(cfg.StyleCardLayout, CourseCardLayout())
-            Trace("[" .. LOG_TAG .. "] style reordered=" .. tostring(reordered))
             if not reordered then return end
             SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
         elseif cfg.SuppressInitialAppear then return end
@@ -1784,7 +1782,6 @@ local t = Def.ActorFrame{
 			actor:SetUpdateFunction(nil)
             CoursePrefetch.Quiet(CoursePrefetch.PREFETCH_AFTER_APPEAR)
 			actor:playcommand("CourseAppear")
-			Trace("[" .. LOG_TAG .. "] [WheelAppearance] course start dt=" .. tostring(dt))
 		end)
 	end,
 
@@ -1861,11 +1858,9 @@ local t = Def.ActorFrame{
 						GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
 						MODEMENU_PENDING = e.category
 						if type(SelectQuickMark) == "function" then SelectQuickMark("course -> modemenu") end
-						Trace("[" .. LOG_TAG .. "] category(self) -> 自前の ModeMenu " .. tostring(e.category))
 						SCREENMAN:GetTopScreen():SetNextScreenName("ScreenSelectLevel")
 							:StartTransitioningScreen("SM_GoToNextScreen")
 					else
-						Trace("[" .. LOG_TAG .. "] category(self) -> 何もしない " .. tostring(e.category))
 					end
 				elseif e.screen then
 					-- もう一方のコース種別へ移る(コース ⇔ 段位)。
@@ -1873,12 +1868,16 @@ local t = Def.ActorFrame{
 					Locked = true
 					SetPendingCategory(e.category)
 					SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
-					Trace("[" .. LOG_TAG .. "] category -> screen " .. tostring(e.screen))
 					SCREENMAN:SetNewScreen(e.screen)
 				elseif RANK_SORT_ENABLE and type(RankSortPlayer) == "function" and RankSortPlayer(e.category) then
 					Locked = true
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
 					RankSortGo(e.category)
+				elseif e.category == "CatEvent" and EVENT_SORT_ENABLE then
+					if CanSelectCategory(e.category) then
+						GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
+						Locked = EventSortGo()
+					end
 				elseif e.category == "CatPickup" and PICKUP_SORT_ENABLE then
                         PickupSortGo()
                     elseif e.category == "CatSelection" and SELECTION_SORT_ENABLE and type(SelectionSortGo) == "function" then
@@ -1888,23 +1887,19 @@ local t = Def.ActorFrame{
 				elseif e.category == "CatTitle" and TITLE_SORT_ENABLE and type(TitleSortGo) == "function" then
 					Locked = true
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
-					Trace("[" .. LOG_TAG .. "] category -> title directly")
 					TitleSortGo()
 				elseif e.category == "CatVersion" and VERSION_SORT_ENABLE and type(VersionSortGo) == "function" then
 					Locked = true
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
-					Trace("[" .. LOG_TAG .. "] category -> version directly")
 					VersionSortGo()
 				elseif e.category == "CatBpm" and BPM_SORT_ENABLE and type(BpmSortGo) == "function" then
 					Locked = true
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
-					Trace("[" .. LOG_TAG .. "] category -> bpm directly")
 					BpmSortGo()
 				elseif e.category == "CatGenre" and GENRE_SORT_ENABLE and type(GenreSortGo) == "function" then
 					-- ジャンルは共用の自前画面へ直接移る。従来の選曲画面を挟まない。
 					Locked = true
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
-					Trace("[" .. LOG_TAG .. "] category -> genre directly")
 					GenreSortGo()
 				elseif e.category == "CatLevel" and type(LevelSortAllUse) == "function" and LevelSortAllUse() then
 					-- LEVEL_SORT_ALL : 新レベルソートの画面へ(→ Scripts/07 LevelSortAll.lua)。
@@ -1913,7 +1908,6 @@ local t = Def.ActorFrame{
 					GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
 					if type(SetPendingCategory) == "function" then SetPendingCategory("CatLevel") end
 					SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
-					Trace("[" .. LOG_TAG .. "] category -> ScreenSelectLevel")
 					SCREENMAN:GetTopScreen():SetNextScreenName("ScreenSelectLevel")
 						:StartTransitioningScreen("SM_GoToNextScreen")
 				elseif type(SetPendingCategory) == "function" then
@@ -1941,15 +1935,11 @@ local t = Def.ActorFrame{
 					if not engineWillPlay then
 						SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
 					end
-					Trace("[" .. LOG_TAG .. "] sort 音 engineWillPlay=" .. tostring(engineWillPlay))
-					Trace("[" .. LOG_TAG .. "] category -> sort " .. tostring(e.category))
 					SCREENMAN:GetTopScreen():SetNextScreenName(MUSIC_SCREEN)
 						:StartTransitioningScreen("SM_GoToNextScreen")
 				else
 					-- Scripts/ はゲーム起動時に一度しか読まれない。
 					-- 起動後に Scripts を更新した場合、ここに来て何も起きなくなる。
-					Trace("[" .. LOG_TAG .. "] SetPendingCategory が無い。"
-						.. "Scripts/04 DanSelect.lua が古い(ゲームの再起動が必要)")
 				end
 				return
 			end
@@ -1969,7 +1959,6 @@ local t = Def.ActorFrame{
 				pcall(function() PROFILEMAN:SaveProfile(pn) end)
 			end
 
-			Trace("[" .. LOG_TAG .. "] start: " .. tostring(e.course:GetDisplayFullTitle()))
 			SOUND:PlayOnce(THEME:GetPathS("Common", "start"))
 
 			-- 決定したら難易度選択へ直行する。
@@ -2019,7 +2008,6 @@ local t = Def.ActorFrame{
         if type(ProductFamily)=="function" and ProductFamily()=="ITGmania" then
             for _,pn in ipairs(GAMESTATE:GetHumanPlayers()) do
                 if not GAMESTATE:GetCurrentTrail(pn) then
-                    Trace("[CourseOptionsGuard] no current trail; options not opened "..tostring(pn))
                     SOUND:PlayOnce(THEME:GetPathS("Common","invalid"))
                     return
                 end
@@ -2103,7 +2091,6 @@ local t = Def.ActorFrame{
 		if Phase ~= "list" then return end
 		SortListFrom = Phase
 		Phase = "sortlist"
-		Trace("[" .. LOG_TAG .. "] open sort list")
 		SCREENMAN:AddNewScreenToTop("ScreenSortList")
 		self:sleep(OPTIONS_POLL_SECONDS):queuecommand("WatchSortList")
 	end,
@@ -2126,7 +2113,6 @@ local t = Def.ActorFrame{
 			Phase = (SortListFrom == "diff") and "diff" or "list"
 
 			if dest == nil then
-				Trace("[" .. LOG_TAG .. "] sort list closed (no choice)")
 				return
 			end
 
@@ -2136,12 +2122,10 @@ local t = Def.ActorFrame{
 				-- (SetPendingCategory はポップアップ側が済ませている)。
 				GAMESTATE:SetCurrentPlayMode("PlayMode_Regular")
 				SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
-				Trace("[" .. LOG_TAG .. "] sort list -> " .. tostring(dest))
 				top:SetNextScreenName(dest):StartTransitioningScreen("SM_GoToNextScreen")
 			else
 				-- もう一方のコース種別へ。どちらもコースモードのまま。
 				SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
-				Trace("[" .. LOG_TAG .. "] sort list -> screen " .. tostring(dest))
 				SCREENMAN:SetNewScreen(dest)
 			end
 			return
@@ -2156,7 +2140,6 @@ local t = Def.ActorFrame{
 			-- Locked でない間の取り消しは両プレイヤーぶん取り消す(片方が決定済みでも)
 			DiffDecided = {}
 			StartHold = {}
-			Trace("[" .. LOG_TAG .. "] diff cancel")
 			self:playcommand("ExitDiff")
 		else
 			CancelToPrev("CodeMessage")
@@ -2174,7 +2157,6 @@ local t = Def.ActorFrame{
 	-- MenuTimerWatch が行う(下記)。ここは受け口だけ。
 	CourseWheelTimerExpiredMessageCommand = function(self)
 		if Locked then return end
-		Trace("[" .. LOG_TAG .. "] menu timer expired -> decide (phase=" .. tostring(Phase) .. ")")
 		if Phase == "diff" then
 			-- まだ決めていないプレイヤー全員ぶん決めて、そのままプレイへ(self.pn には依存しない)。
 			-- 決定音は最初の 1 人ぶんだけ鳴らす(2 人同時だと同じ音が重なる)。
@@ -2195,7 +2177,6 @@ local t = Def.ActorFrame{
 		if CategoryFocused() then
 			local first = FirstCourseIndex()
 			if not first then
-				Trace("[" .. LOG_TAG .. "] menu timer: コースが無いので何もしない")
 				return
 			end
 			JumpToCourse(self, first)
@@ -2209,7 +2190,6 @@ local t = Def.ActorFrame{
 		local top = SCREENMAN:GetTopScreen()
 		local name = top and top:GetName() or "?"
 		if name == SCREEN_NAME then
-			Trace("[" .. LOG_TAG .. "] options closed, back to " .. tostring(OptionsFrom))
 			Locked = false
 			pressed = {}; pressedByPlayer = {}
 			StartHold = {}
@@ -2256,14 +2236,12 @@ local Wheel = Def.ActorFrame{
         if embeddedActive and Phase=="list" then
             s:SetUpdateFunction(nil)
             SelectionOptionsBlink(s)
-            Trace(string.format("[SelectionOptionsVisual] course-list-hide t=%.3f", GetTimeSinceStart()))
         end
     end,
     CourseOptionsVisualReturnMessageCommand=function(s)
         if not embeddedActive or not (Phase=="list" or (Phase=="options" and OptionsFrom=="list")) then return end
         if s.selectionOptionsBlink then s:SetUpdateFunction(nil);s.selectionOptionsBlink=nil end
         s:stoptweening():visible(true):diffusealpha(1)
-        Trace(string.format("[SelectionOptionsVisual] course-list-return t=%.3f", GetTimeSinceStart()))
         s:playcommand("CoursePrepareAppear")
         s:playcommand("CourseAppear")
     end,
@@ -2299,8 +2277,6 @@ local Wheel = Def.ActorFrame{
 			if edge == 5 then
 				wheel:diffusealpha(0)
 				wheel:SetUpdateFunction(nil)
-				Trace(string.format("[%s] wheel diff blink completed: %d edges in %.0fms",
-					LOG_TAG, edge, (now - started) * 1000))
 			else
 				nextEdge = now + 0.05
 			end
@@ -2536,7 +2512,7 @@ for _, pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 				:x((pn == PLAYER_1 and -1 or 1) * SELECTION_LAYOUT.SideShift):diffusealpha(0)
 		end,
 		Def.Sprite{
-			Texture = THEME:GetPathB("ScreenSelectCourse", "overlay/"..Model().."frame"),
+			Texture = THEME:GetPathB("ScreenSelectCourse", "overlay/"..CoursePrefetch.model.."frame"),
 			InitCommand = function(s)
 				s:draworder(40):xy(pn == PLAYER_1 and SCREEN_LEFT + 101 or SCREEN_RIGHT - 101, _screen.cy + 17):zoom(0.667)
 			end,
@@ -2554,11 +2530,6 @@ for _, pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 
 			-- 中身が構築されているかを事実として残す。
 			local function Safe(f) local ok, v = pcall(f); return ok and tostring(v) or "?" end
-			Trace(string.format("[" .. LOG_TAG .. "] contents(%s): items=%s course=%s trail=%s",
-				ToEnumShortString(pn),
-				Safe(function() return s:GetNumItems() end),
-				Safe(function() return GAMESTATE:GetCurrentCourse():GetDisplayFullTitle() end),
-				Safe(function() return GAMESTATE:GetCurrentTrail(pn) ~= nil end)))
 		end,
 		CourseRowChangedMessageCommand = function(s, p)
 			if embeddedActive then
@@ -2701,7 +2672,7 @@ for order, diff in ipairs(DIFF_ORDER) do
 			-- HOLD : 決定の取り消し(長押しでオプションを開いたとき)。DiffDecide の逆
 			DiffUndecideCommand = function(s) s:stoptweening():diffusealpha(1) end,
 			Def.Sprite{
-				Texture = THEME:GetPathB(DIFF_SCREEN, DIFF_DIR .. Model() .. ToEnumShortString(diff)),
+				Texture = THEME:GetPathB(DIFF_SCREEN, DIFF_DIR .. CoursePrefetch.model .. ToEnumShortString(diff)),
 				InitCommand = function(s) s:zoom(1):y(-2) end,
 			},
 		},
@@ -2742,7 +2713,11 @@ for order, diff in ipairs(DIFF_ORDER) do
 				local body = s:GetChild("HexLamp")
 				if body then
 					if s.hexLamp then
-						body:Load(THEME:GetPathG("_shared/grade hex/Cleared", s.hexLamp)):stopeffect():diffuse(color("1,1,1,1")):visible(true)
+						if body.loadedLamp ~= s.hexLamp then
+                            body:Load(THEME:GetPathG("_shared/grade hex/Cleared", s.hexLamp))
+                            body.loadedLamp=s.hexLamp
+                        end
+                        body:stopeffect():diffuse(color("1,1,1,1")):visible(true)
 						if HexWideLamp and HexWideLamp.ApplyBodyFade then HexWideLamp.ApplyBodyFade(body, s.hexLamp) end
 						body:xy(CourseHexPos(diff, s.hexLamp))
 					else
@@ -2898,7 +2873,6 @@ t[#t+1] = Def.Actor{
 				MESSAGEMAN:Broadcast("CourseWheelTimerExpired")
 			else
 				PendingExpire = true
-				Trace("[" .. LOG_TAG .. "] menu timer: 00(phase=" .. tostring(Phase) .. ")。閉じるまで待ちます")
 			end
 			-- 読めない環境向け: 難易度パネルへ移った分の 20 秒を自前の計測にも反映する
 			if TimerReadFailed and wasList then
@@ -2907,7 +2881,6 @@ t[#t+1] = Def.Actor{
 		end
 		if PendingExpire and (Phase == "list" or Phase == "diff") and not Locked and not SELECTION_LAYOUT_BUSY then
 			PendingExpire = false
-			Trace("[" .. LOG_TAG .. "] menu timer: ポップアップが閉じたので時間切れの処理をします phase=" .. tostring(Phase))
 			MESSAGEMAN:Broadcast("CourseWheelTimerExpired")
 		end
 		s:sleep(TIMER_POLL_SECONDS):queuecommand("TimerPoll")
@@ -2929,7 +2902,6 @@ t[#t+1] = Def.Actor{
 	OnCommand = function(s)
 		SELECT_BGM_GEN = (tonumber(SELECT_BGM_GEN) or 0) + 1
 		if not SELECT_BGM_PLAYER_READY then
-			Trace("[" .. LOG_TAG .. "] 常駐の BGM プレイヤー(_SelectBGM.lua)が居ません。再起動が要ります")
 		end
 		MESSAGEMAN:Broadcast("SelectBGM", { op = "claim", path = CourseBgmPath(), who = SCREEN_NAME })
 		-- 選曲画面で曲の試聴のために一時停止したまま来ることがあるので、再開も頼む(鳴っていれば何もしない)

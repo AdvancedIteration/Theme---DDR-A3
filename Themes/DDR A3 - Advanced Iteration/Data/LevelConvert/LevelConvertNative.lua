@@ -204,7 +204,7 @@ function N.Parse(text,extension)
     return song,charts
 end
 
-local function Timing(song,chart)
+local function Timing(song,chart,native)
     local data=(chart.BPMS and chart.BPMS~="") and chart or song
     for _,key in ipairs({"WARPS","FAKES"}) do
         for _,v in ipairs(Segments(data[key])) do if v[2]~=0 then error(key.." unsupported") end end
@@ -215,9 +215,28 @@ local function Timing(song,chart)
         end
     end
     local bpms=Segments(data.BPMS) if #bpms==0 then error("missing BPM") end
-    for _,v in ipairs(bpms) do if v[2]<=0 then error("non-positive BPM") end end
+    local legacy=false
+    for _,v in ipairs(bpms) do
+        if v[2]==0 then error("zero BPM") end
+        if v[2]<0 then legacy=true end
+    end
     local stops,delays=Segments(data.STOPS),Segments(data.DELAYS)
     for _,list in ipairs({stops,delays}) do for _,v in ipairs(list) do if v[2]<0 then error("negative stop") end end end
+    if legacy or native then
+        if not (native and native.IsJudgableAtBeat and native.GetBPMAtBeat and native.GetElapsedTimeFromBeat) then error("legacy timing unavailable") end
+        local function positive(beat)
+            local bpm=native:GetBPMAtBeat(beat)
+            if not (bpm>0 and bpm<math.huge) then error("invalid native BPM") end
+            return bpm
+        end
+        local function seconds(beat)
+            local sec=native:GetElapsedTimeFromBeat(beat)
+            if not (math.abs(sec)<math.huge) then error("invalid native time") end
+            return sec
+        end
+        return {bpms=bpms,stops=stops,delays=delays,bpm=positive,seconds=seconds,
+            judge=function(beat) return native:IsJudgableAtBeat(beat) end}
+    end
     local cumulative={bpms[1][1]*60/bpms[1][2]}
     for i=2,#bpms do cumulative[i]=cumulative[i-1]+(bpms[i][1]-bpms[i-1][1])*60/bpms[i-1][2] end
     local function Index(beat)
@@ -267,11 +286,50 @@ local function Peak(active,window,weighted,inclusive)
     end
     return best/window
 end
-function N.Extract(song,chart,checkpoint)
-    if chart._ERROR then error(chart._ERROR) end
+function N.Extract(song,chart,checkpoint,native)
+    if chart._ERROR and not native then error(chart._ERROR) end
     local cols=chart.STEPSTYPE=="dance-single" and 4 or (chart.STEPSTYPE=="dance-double" and 8)
     if not cols then error("SP/DP only") end
-    local tm=Timing(song,chart) local rows=NoteRows(chart.NOTES or "",cols)
+    local tm=Timing(song,chart,native and native:GetTimingData())
+    local rows
+    if tm.judge then
+        -- Read normalized notes for legacy SM only, including old paired 2 markers.
+        local codes={TapNoteType_Tap="1",TapNoteSubType_Hold="2",TapNoteSubType_Roll="4",
+            TapNoteType_Mine="M",TapNoteType_Lift="L"}
+        local map={}
+        rows={}
+        local function put(beat,lane,ch)
+            if not lane or lane<1 or lane>cols then error("invalid native lane") end
+            local key=math.floor(beat*768+0.5)
+            local row=map[key]
+            if not row then
+                row={beat=beat,line=string.rep("0",cols)}
+                map[key]=row
+                rows[#rows+1]=row
+            end
+            if row.line:sub(lane,lane)~="0" then error("native note collision") end
+            row.line=row.line:sub(1,lane-1)..ch..row.line:sub(lane+1)
+        end
+        for i,n in ipairs(native:GetNoteData()) do
+            if checkpoint and i%128==0 then checkpoint() end
+            local beat,lane,kind=n[1],n[2],n[3]
+            local ch=codes[kind]
+            local judge=tm.judge(beat)
+            if type(judge)~="boolean" then error("invalid native flag") end
+            if judge and ch then
+                put(beat,lane,ch)
+                if ch=="2" or ch=="4" then
+                    local length=n.length or n[5]
+                    if not length or length<=0 then error("invalid native hold") end
+                    put(beat+length,lane,"3")
+                end
+            elseif judge and kind~="TapNoteType_Fake" and kind~="TapNoteType_HoldTail"
+                and kind~="TapNoteType_AutoKeysound" then error("unsupported native note") end
+        end
+        table.sort(rows,function(a,b) return a.beat<b.beat end)
+    else
+        rows=NoteRows(chart.NOTES or "",cols)
+    end
     local anchor
     for _,r in ipairs(rows) do if #Hits(r.line,"124L")>0 then anchor=tm.seconds(r.beat) break end end
     if not anchor then error("no hits") end
@@ -301,6 +359,12 @@ function N.Extract(song,chart,checkpoint)
         end
     end
     if next(held) then error("missing hold tail") end
+    if native then
+        local rv=native:GetRadarValues(PLAYER_1)
+        if #active~=rv:GetValue("RadarCategory_TapsAndHolds")
+            or holds~=rv:GetValue("RadarCategory_Holds")+rv:GetValue("RadarCategory_Rolls")
+            or mines~=rv:GetValue("RadarCategory_Mines") then error("native radar mismatch") end
+    end
     local duration=math.max(active[#active].sec-active[1].sec,1)
     local gaps,bpms,beatgaps,bins,rhythms={},{},{},{},{}
     local off=0 local maxbin=0

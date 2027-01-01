@@ -118,12 +118,24 @@ local function GetDDRA3TierString(score, is_failed)
 end
 
 local function DrawDiffListItem(diff)
+  -- Reset on each row Set. Score, FC and grade see the same sorted list.
+  local rowScores
+  local function Scores(profile,song,steps)
+    if not rowScores then
+      local list=profile:GetHighScoreList(song,steps)
+      rowScores=list and list:GetHighScores() or {}
+      if #rowScores>1 then table.sort(rowScores,function(a,b) return a:GetScore()>b:GetScore() end) end
+    end
+    return rowScores
+  end
+
   local DifficultyListItem = Def.ActorFrame{
     Name="DifficultyRow"..ToEnumShortString(diff),
     InitCommand=function(s)
       s:xy(pn==PLAYER_1 and -3 or 3,ROW_Y0 + Difficulty:Reverse()[diff] * ROW_PITCH)
     end,
     SetCommand=function(self)
+      rowScores=nil
       local st=GAMESTATE:GetCurrentStyle():GetStepsType()
       local song=GAMESTATE:GetCurrentSong()
       self:y(RowY(diff))
@@ -197,11 +209,9 @@ local function DrawDiffListItem(diff)
               profile = DDRCompatPersonalScoreProfile(pn)
             end;
             if profile then
-              local scorelist = profile:GetHighScoreList(song,steps)
-              if scorelist then
-                local scores = scorelist:GetHighScores()
-                if scores and #scores > 0 then
-                  if #scores > 1 then table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end) end
+              local scores = Scores(profile,song,steps)
+                if scores then
+                  if #scores > 0 then
                   local topscore = scores[1]:GetScore()
                   self:diffusealpha(1)
                   if topscore ~= 0 then
@@ -231,11 +241,9 @@ local function DrawDiffListItem(diff)
                 profile = DDRCompatPersonalScoreProfile(pn);
               end;
               if profile then
-                local scorelist = profile:GetHighScoreList(song,steps);
-                if scorelist then
-                  local scores = scorelist:GetHighScores();
-                  if scores and #scores > 0 then
-                    if #scores > 1 then table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end) end
+                local scores = Scores(profile,song,steps)
+                if scores then
+                  if #scores > 0 then
                     local topscore = scores[1];
                     -- IMPORTANT: NG(LetGo / MissedHold)もミス扱い(→ docs/score.md)。
                     -- SHOCK : 踏んだショックアローもミス扱いにする(本家準拠)。→ docs/score.md
@@ -286,7 +294,7 @@ local function DrawDiffListItem(diff)
         end
       };
       Def.Sprite{
-        Name="Grade";
+        Texture=THEME:GetPathG("", "ScreenSelectMusic/Ranks 18x1.png"), Name="Grade";
         InitCommand=function(s) s:draworder(5):visible(false):zoomx(GRADE_ZOOM_X):zoomy(GRADE_ZOOM_Y):x(GRADE_X):y(GRADE_Y) end,
         SetCommand=function(self)
           local st=GAMESTATE:GetCurrentStyle():GetStepsType();
@@ -301,11 +309,9 @@ local function DrawDiffListItem(diff)
                 profile = DDRCompatPersonalScoreProfile(pn)
               end
               if profile then
-                local scorelist = profile:GetHighScoreList(song,steps)
-                if scorelist then
-                  local scores = scorelist:GetHighScores()
-                  if scores and #scores > 0 then
-                    if #scores > 1 then table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end) end
+                local scores = Scores(profile,song,steps)
+                if scores then
+                  if #scores > 0 then
                     local topscore = scores[1]:GetScore()
 				local tierStr = "Tier14"
 				-- FLARE の個人ゲージでクリアしても、エンジン側の保存 Grade が
@@ -320,7 +326,7 @@ local function DrawDiffListItem(diff)
                     end
 
                     if topscore > 1 then
-                      self:Load(THEME:GetPathG("ScreenSelectMusic/Grade", tierStr));
+                      self:pause():setstate(tonumber(tierStr:match("%d+$")) or 0);
                       self:visible(true)
                     else
                       self:visible(false)

@@ -189,7 +189,7 @@ return Def.ActorFrame {
 					local ok, v = pcall(ThemeLStrShown, "MusicWheel", text)
 					if ok and type(v) == "string" then shown = v end
 				end
-				self:settext(shown);
+				self:zoom(CS.DisplayTextZoom()):settext(shown);
 				-- 背景が色付き(フォーカス中 / 開いているカテゴリ)のときは黒文字
 				local on = params.HasFocus or IsOpenCategory(text);
 				self:diffuse(on and Color("Black") or Color("White"));

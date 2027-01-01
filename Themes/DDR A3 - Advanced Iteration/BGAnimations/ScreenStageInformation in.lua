@@ -25,8 +25,6 @@ if type(DDRSelectionForceNormalGauge) == "function" then pcall(DDRSelectionForce
 if type(GuidelineMetric) == "function" then
 	local ok, want = pcall(GuidelineMetric)
 	if ok and GUIDELINE_METRIC_APPLIED ~= want then
-		Trace(string.format("[Guideline] メトリックを読み直します %s -> %s",
-			tostring(GUIDELINE_METRIC_APPLIED), tostring(want)))
 		THEME:ReloadMetrics()
 		GUIDELINE_METRIC_APPLIED = want
 	end
@@ -59,7 +57,6 @@ if type(DDRSelectionIntroDelay) == "function" then
 		-- 読み込みの間は画面が止まるので、何も動いていない「ステージ名が出そろった後」に置く(そのぶん保持が長く見える)
 		local T = (type(DDRSelectionStageInTiming) == "function") and DDRSelectionStageInTiming(skin) or nil
 		if T and T.stage then IN_SECONDS = d + T.stage + 0.6 end
-		Trace(string.format("[DDRSelection] 事前読み込みを %.2f 秒後へ(導入ムービー)", IN_SECONDS))
 	end
 end
 

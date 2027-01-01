@@ -8,10 +8,7 @@
 -- コース内の他のステージには影響しない。非コースの通常プレイは従来どおり 1.35 秒のまま。
 -- 数値はここと out/Normal.lua / out/GoldenLeague.lua の 3 か所で同じにすること。
 local COURSE_OUT_EXTRA = 0.8
--- Lesson by DJ(背景動画の回)は曲の終わりの余韻を残す(2026-09-30)
-local LBDJ_OUT_EXTRA = 1.0
 local AnimationSleep = 1.35 + (GAMESTATE:IsCourseMode() and COURSE_OUT_EXTRA or 0)
-	+ ((type(LessonByDJMovie) == "function" and LessonByDJMovie()) and LBDJ_OUT_EXTRA or 0)
 
 local loader
 if IsGoldenLeague() then
@@ -45,7 +42,6 @@ if SKIN_OUT and screen ~= 'ScreenDemonstration' then
 	local wait = (skin and SKIN_OUT_WAIT[skin]) or 0
 	local def = LoadActor(SKIN_OUT)
 	if wait > 0 then DelayStartTransitioning(def, wait) end
-	Trace("[DDRSelection] CLEARED は版のもの: " .. SKIN_OUT .. " 待ち=" .. tostring(wait))
 	return Def.ActorFrame{ def,
         Def.Actor{
             StartTransitioningMessageCommand=function(s)
@@ -79,11 +75,11 @@ return Def.ActorFrame{
 		end,
 	};
 	Def.ActorFrame{
-		StartTransitioningMessageCommand=function(s) s:sleep(AnimationSleep+0.035):queuecommand("Play") end,
+		StartTransitioningMessageCommand=function(s) s:sleep(LessonDoorDelay(AnimationSleep)+0.035):queuecommand("Play") end,
 		PlayCommand=function(s) SOUND:PlayOnce(THEME:GetPathS("","DoorClose")) end,
 	};
 	Def.ActorFrame{
-		StartTransitioningMessageCommand=function(s) s:sleep(AnimationSleep+0.035):queuecommand("Play") end,
+		StartTransitioningMessageCommand=function(s) s:sleep(LessonDoorDelay(AnimationSleep)+0.035):queuecommand("Play") end,
 		-- B-1 : EVENT MODE の閉店では CLEARED のアナウンスを鳴らさない(→ docs/legacy-diff.md)
 		PlayCommand=function(s)
 			if EveryoneFailed == true then return end
@@ -100,7 +96,7 @@ return Def.ActorFrame{
 	LoadActor(loader); 
 	Def.Quad{
 		InitCommand=function(s) s:diffusealpha(0) end,
-		StartTransitioningMessageCommand=function(s) s:sleep(AnimationSleep+2.3) end,
+		StartTransitioningMessageCommand=function(s) s:sleep(LessonDoorDelay(AnimationSleep)+2.3) end,
 	};
 	Def.Sprite{
 		Texture=THEME:GetPathG("","_shared/message/BLUE"),
@@ -109,7 +105,7 @@ return Def.ActorFrame{
 		--   Texture= の時点では EveryoneFailed がまだ false)。
 		StartTransitioningMessageCommand=function(s)
 			if EveryoneFailed == true then s:Load(THEME:GetPathG("","_shared/message/RED")):Center():blend(('BlendMode_Add')) end
-			s:diffusealpha(0):zoom(1):sleep(AnimationSleep+0.035):linear(0.264):diffusealpha(1):zoom(0.667)
+			s:diffusealpha(0):zoom(1):sleep(LessonDoorDelay(AnimationSleep)+0.035):linear(0.264):diffusealpha(1):zoom(0.667)
 		end,
 	};
 	Def.Sprite{
@@ -117,7 +113,7 @@ return Def.ActorFrame{
 		InitCommand=function(s) s:diffusealpha(0):Center() end,
 		StartTransitioningMessageCommand=function(s) 
 			if EveryoneFailed == true then s:Load(THEME:GetPathG("","_shared/message/FAILED")):Center() end
-			s:sleep(AnimationSleep+0.035):diffusealpha(1):zoom(0)
+			s:sleep(LessonDoorDelay(AnimationSleep)+0.035):diffusealpha(1):zoom(0)
 			s:linear(0.1):zoom(0.418)
 			s:linear(0.1):diffusealpha(1):zoomx(0.62):zoomy(0.64)
 			s:linear(0.1):diffusealpha(1):zoomx(0.69):zoomy(0.71)
@@ -129,7 +125,7 @@ return Def.ActorFrame{
 		InitCommand=function(s) s:diffusealpha(0):Center() end,
 		StartTransitioningMessageCommand=function(s) 
 			if EveryoneFailed == true then s:Load(THEME:GetPathG("","_shared/message/FAILED")):Center() end
-			s:sleep(AnimationSleep+0.035):diffusealpha(0):zoom(0)
+			s:sleep(LessonDoorDelay(AnimationSleep)+0.035):diffusealpha(0):zoom(0)
 			s:linear(0.1):zoom(1.2)
 			s:linear(0.1):diffusealpha(0.5):zoomx(0.62):zoomy(0.64)
 			s:linear(0.1):diffusealpha(0.5):zoomx(0.72):zoomy(0.74)

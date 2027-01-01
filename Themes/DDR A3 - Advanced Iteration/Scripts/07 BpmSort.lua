@@ -38,7 +38,6 @@ function BpmSortBuild()
 		data.labels[i] = string.format("%03d-%03d", lower, lower+BPM_SORT_GROUP-1)
 		data.count = data.count + #list
 	end
-	Trace(string.format("[BpmSort] %s 曲=%d フォルダ=%d 幅=%d", st, data.count, #bounds, BPM_SORT_GROUP))
 	return data
 end
 

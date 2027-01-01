@@ -129,8 +129,6 @@ local function SparkFrameFor(pn)
 			pcall(function() mineHit  = NOTESKIN:GetMetricA("GhostArrowBright", "HitMineCommand") end)
 		end
 		if type(mineInit) ~= "function" or type(mineHit) ~= "function" then
-			Trace(string.format("[ShockSpark] pn=%s skin=%s MineInitCommand=%s HitMineCommand=%s(取れない側は既定で補う)",
-				tostring(pn), tostring(skin), type(mineInit), type(mineHit)))
 		end
 		local skinInit = mineInit
 		mineInit = function(s)
@@ -172,8 +170,6 @@ local function SparkFrameFor(pn)
 				pcall(function() def = NOTESKIN:LoadActor(button, "HitMine Explosion") end)
 			end
 			if type(def) ~= "table" then
-				Trace(string.format("[ShockSpark] col=%d (%s) の NoteSkin アクターが取れません(skin=%s。この列だけ飛ばします)",
-					i, tostring(button), tostring(skin)))
 			else
 				frame[#frame + 1] = Def.ActorFrame{
 					InitCommand = function(s) s:xy(px, py) end,
@@ -221,8 +217,6 @@ local function Ready()
 		if type(_G[name]) ~= "function" then
 			if not readyWarned then
 				readyWarned = true
-				Trace("[Shock] Scripts/07 ShockArrow.lua が古いか読めていません(" .. name
-					.. " が無い)。**再起動が要ります。** 今回は何もしません")
 			end
 			return false
 		end
@@ -287,7 +281,6 @@ local function SetCombo(pn, value)
 	if type(fn) ~= "function" then
 		if not warnedSet then
 			warnedSet = true
-			Trace("[Shock] Player:SetCombo が見つかりません(コンボ操作は行われません)")
 		end
 		return
 	end
@@ -319,7 +312,6 @@ local function HideJudgment(self, pn)
 	end)
 	if not ok and not hideWarned then
 		hideWarned = true
-		Trace("[Shock] 直前の判定を消せませんでした(重なって見えます): " .. tostring(err))
 	end
 end
 
@@ -386,7 +378,6 @@ local t = Def.ActorFrame{
 		self.tries = {}
 		self.done  = {}
 		if not Ready() then
-			Trace("[Shock] Scripts/07 ShockArrow.lua が読めていません(再起動が要る可能性)。何もしません")
 			return
 		end
 		-- コース通算の蓄積をこの画面の頭で捨てる(ScreenGameplay はコース 1 本で 1 回だけ作られる)
@@ -450,7 +441,6 @@ local t = Def.ActorFrame{
 					self.tries[k] = (self.tries[k] or 0) + 1
 					if self.tries[k] * SHOCK_RETRY_INTERVAL >= SHOCK_RETRY_SECONDS then
 						self.done[k] = true   -- 打ち切り。スキャン未了なので従来動作に落ちる
-						Trace("[Shock] pn=" .. k .. " 譜面が取れませんでした(打ち切り)。従来動作に落とします")
 					else
 						pending = true
 					end

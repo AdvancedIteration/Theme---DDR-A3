@@ -1,4 +1,4 @@
--- Only controls the CAUTION exit. ScreenSystemLayer remains the sole job driver.
+-- ScreenSystemLayer drives LEVEL CONVERT. Optional course work lives only here.
 local DISPLAY_SECONDS=9
 local CLOSE_LEAD_SECONDS=1.3
 local SKIP_CLOSE_SECONDS=0.15
@@ -14,15 +14,15 @@ return Def.ActorFrame{
         local top=SCREENMAN:GetTopScreen()
         if not top or top:GetName()~="ScreenCaution" then return end
         if not DDRPayCanEnterGameplay() then
-            Trace("[ArcadePay] CAUTION blocked before payment")
             SCREENMAN:SetNewScreen("ScreenSelectStyle")
             return
         end
         -- Use animation time: engine-zeroed loading stalls must not consume display time.
         local elapsed=0
         local skip,leaving,releaseAt,reported=false,false,nil,false
-        local callback
+        local callback, warm
         local function Cleanup()
+            warm=nil
             if callback then top:RemoveInputCallback(callback) callback=nil end
             self:SetUpdateFunction(nil)
         end
@@ -48,9 +48,16 @@ return Def.ActorFrame{
             end
             if not leaving and (skip or now>=DISPLAY_SECONDS-CLOSE_LEAD_SECONDS) then
                 leaving=true
+                warm=nil
                 MESSAGEMAN:Broadcast("LevelConvertCautionLeave")
                 releaseAt=skip and now+SKIP_CLOSE_SECONDS or math.max(DISPLAY_SECONDS,now+CLOSE_LEAD_SECONDS)
                 if reported then Log("preparation finished; leaving") end
+            end
+            if not leaving and delta>0 and delta<0.05 and warm~=false and NewCautionCourseWarmup then
+                if not warm then warm=NewCautionCourseWarmup() end
+                local ok, done=pcall(warm)
+                if not ok then Trace("[CourseWarm] stopped: "..tostring(done)) end
+                if not ok or done then warm=false end
             end
             if leaving and now>=releaseAt then
                 Cleanup()

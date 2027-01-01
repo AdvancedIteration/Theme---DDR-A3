@@ -7,11 +7,13 @@
 -- 調整値はここの定数だけを触ること。
 -- 背景動画の定数は BGAnimations/_GameplayMovie.lua に移した(2026-09-30)
 local movie = (type(DDRSelectionBackgroundMovie) == "function") and DDRSelectionBackgroundMovie() or nil
--- 2026-09-30: プレイ中の Lesson by DJ も同じ経路で背景動画を出す(Scripts/07 DanceStages.lua の LessonByDJMovie)
-if not movie and type(LessonByDJMovie) == "function" then movie = LessonByDJMovie() end
+if DDRCharacterMotions then DDRCharacterMotions.RecordScene() end
+if DDRCharacterOutfits then DDRCharacterOutfits.BeginStage() end
+if IsLessonByDJ() then
+	return Def.ActorFrame{ Def.Quad{ InitCommand=function(s) s:FullScreen():diffuse(Color.Black) end } }
+end
 if movie then
 	-- 動画そのものは ScreenGameplay underlay.lua(_GameplayMovie.lua)が本体の明るさの暗幕より上に描く。ここは黒だけ
-	Trace("[BGMovie] 背景は専用の動画(DanceStage は出しません): " .. movie)
 	return Def.ActorFrame{ Def.Quad{ InitCommand=function(s) s:FullScreen():diffuse(Color.Black) end } }
 end
 local loader
@@ -35,11 +37,9 @@ end;
 --   ② ステージが今と違うとき、または同じステージでも曲が替わったとき(2026-10-30)に、次のフレームで子を捨てて DanceStages を読み直す。
 --      IMPORTANT: メッセージの配達中に子を消さない(配達先の一覧を壊す恐れ)。必ず queuecommand で次へ回す。
 local COURSE_STAGE_PER_SONG = true    -- false で従来どおり(1 曲目のステージのまま)
-local COURSE_STAGE_TRACE    = true
 if loader == "DanceStages" and COURSE_STAGE_PER_SONG and GAMESTATE:IsCourseMode()
 	and type(DanceStagePlanFor) == "function" then
 	local pendingSong, pendingDecision
-	local function Log(msg) if COURSE_STAGE_TRACE then Trace("[DanceStageCourse] " .. msg) end end
 	return Def.ActorFrame{
 		InitCommand=function(s) pendingSong, pendingDecision = nil, nil end,
 		CurrentSongChangedMessageCommand=function(s)
@@ -57,9 +57,6 @@ if loader == "DanceStages" and COURSE_STAGE_PER_SONG and GAMESTATE:IsCourseMode(
 			PREFSMAN:SetPreference('SongBackgrounds', sbg)
 			local want = (plan.build and not take) and plan.stage or ""
 			local have = DANCESTAGE_LOADED_STAGE or ""
-			Log(string.format("曲=%s ステージ=%s 動画ステージ=%s 組む=%s 今=%s SongBackgrounds=%s テーマの動画=%s",
-				tostring(song:GetDisplayFullTitle()), plan.stage, tostring(plan.video), tostring(plan.build),
-				have, tostring(sbg), tostring(take and take.path)))
 			-- 2026-10-30: 同じステージでも曲が替われば読み直す。ステージの中の動画は読み込んだときの曲に固定され、
 			--   持ち越すと 2 曲目以降は動画が止まったまま・スピーカー等やカメラの段取りも前の曲のままになっていた
 			--   (実機: REPLICANT LIGHT BLUE / LIGHT PURPLE が 3 曲ずつ続いたコース)。同じ曲(既に組んだ曲)なら読み直さない
@@ -79,12 +76,13 @@ if loader == "DanceStages" and COURSE_STAGE_PER_SONG and GAMESTATE:IsCourseMode(
 			DANCESTAGE_SONG_OVERRIDE, DANCESTAGE_COURSE_LOAD_DECISION = song, decision
 			local ok, err = pcall(function()
 				s:RemoveAllChildren()
+				if DDRCharacterOutfits then DDRCharacterOutfits.BeginStage() end
 				s:AddChildFromPath(THEME:GetPathB("ScreenGameplay", "background/DanceStages"))
 				local c = s:GetChild("DanceStageRoot")
 				if c then c:playcommand("On") end
 			end)
 			DANCESTAGE_SONG_OVERRIDE, DANCESTAGE_COURSE_LOAD_DECISION = previousSong, previousDecision
-			Log("ステージを読み直しました ok=" .. tostring(ok) .. " 今=" .. tostring(DANCESTAGE_LOADED_STAGE) .. " " .. tostring(err or ""))
+			if not ok then Trace("[DanceStageCourse] ステージを読み直せません: " .. tostring(err)) end
 		end,
 		LoadActor(loader),
 	}

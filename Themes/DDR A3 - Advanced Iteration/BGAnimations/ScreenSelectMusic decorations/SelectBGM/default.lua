@@ -147,7 +147,6 @@ t.OnCommand = function(self)
 	local suppress = SuppressPreview()
 	S = { gen = SELECT_BGM_GEN, active = true, claimed = true }
 	if not SELECT_BGM_PLAYER_READY then
-		Trace("[SelectBGM:client] 常駐プレイヤー(_SelectBGM.lua)が居ません。再起動が要ります")
 	end
 	self:stoptweening()
 	Send({ op = "claim", path = ChoosePath(), who = "ScreenSelectMusic", paused = onSong and not suppress })

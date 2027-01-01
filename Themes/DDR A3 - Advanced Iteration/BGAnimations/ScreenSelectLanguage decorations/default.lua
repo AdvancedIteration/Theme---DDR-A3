@@ -1,3 +1,22 @@
+-- Card entry can bypass ScreenTitleMenu and its ResetGameState.
+-- Do this after the native demonstration has released its Players, before
+-- any real profile joins. The pending reader queue belongs to the theme.
+if GAMESTATE:IsDemonstration() then
+    local joined={}
+    for _,pn in ipairs({PLAYER_1,PLAYER_2}) do
+        if GAMESTATE:IsSideJoined(pn) then joined[#joined+1]=pn end
+    end
+    GAMESTATE:Reset()
+    GAMESTATE:ApplyGameCommand("applydefaultoptions")
+    GAMESTATE:ApplyGameCommand("playmode,regular")
+    for _,pn in ipairs(joined) do
+        if GAMESTATE:GetCoinMode()=="CoinMode_Pay" then DDRPayJoin(pn)
+        else GAMESTATE:JoinPlayer(pn) end
+    end
+    Trace("[Login] demo cleared="..tostring(not GAMESTATE:IsDemonstration())
+        .." reader="..tostring(CARD_PENDING and CARD_PENDING.readerSide))
+end
+
 local t = Def.ActorFrame{
 LoadActor(THEME:GetPathB("","ModDate.lua"));
 }
@@ -41,7 +60,6 @@ local function JoinIfNeeded(pn)
         end
         GAMESTATE:JoinPlayer(pn)
         if GAMESTATE:IsSideJoined(pn) then CardStartJoinSound(pn) end
-        Trace("[SelectLanguage] " .. ToEnumShortString(pn) .. " を参加させました")
     end)
     if not ok then Trace("[SelectLanguage] 参加に失敗しました") end
 end
@@ -149,7 +167,6 @@ t[#t+1] = Def.Actor{
     TimeoutCommand=function(s)
         if leaving or GAMESTATE:IsEventMode() then return end
         leaving = true
-        Trace("[SelectLanguage] タイムアウトで次へ進みます(言語 " .. tostring(LangItems[curIndex]) .. " は保存しない)")
         DDRSideSound.Play("Common","start")
         SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
     end,

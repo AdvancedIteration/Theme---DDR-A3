@@ -32,7 +32,7 @@ local LABEL_X      = BAR_X0 + 4
 local LABEL_ZOOM   = 1.0      -- ラベルフォントを実寸(非doubleres cell20/EM14)に作り直したので 1:1 表示(縮小ぼけ無し)。2026-09-06
 local LABEL_MAXW   = (LABEL_W - 8) / LABEL_ZOOM
 local LABEL_Y      = -1.5      -- 項目名をバー中心から 1.5px 上(2026-09-06)
--- ラベルは画像化した(Graphics/TargetScoreLabel/label_*、白マスク)。フォントは使わない(2026-09-08)。
+-- ラベルは画像化した(Graphics/TargetScoreLabel/Labels 3x5、白マスク)。フォントは使わない(2026-09-08)。
 local LABEL_IMG_ZOOM = 1.0    -- 80x20 画像の表示倍率(この枠は 1 単位 = 1px。実機で微調整)
 local LABEL_IMG_Y    = 0      -- 画像は縦中央済み(実機で微調整)
 local NAME_X       = -59       -- 旧 -50 から 9px 左(2026-09-11 ユーザー指定。6px → さらに 3px)。P2 は P2_DX ぶん左
@@ -75,18 +75,17 @@ local COLOR_TEXT_SELF_LABEL = Color.Black   -- 白い箱の上の「ハイスコ
 local COLOR_TEXT_OTHER      = Color.White   -- それ以外の文字(名前・スコア・他のラベル)
 
 
--- 項目の種別 → ラベル画像パス(Graphics/TargetScoreLabel/label_*)。白マスクなので色は diffuse で付ける。
-local function LabelTexturePath(e)
-    local lang = (Language() == "jp_") and "jp" or "en"
-    local name
-    if e.kind == "self" then name = "label_hiscore_" .. lang
-    elseif e.kind == "machine" then name = "label_machine" .. (e.slot or 1) .. "_" .. lang
-    elseif e.kind == "rival" then name = "label_rival" .. (e.slot or 1)
-    -- SKILL ATTACK の 全国 1 位 / エリア 1 位(→ docs/skill-attack.md)。jp の全国は既存の label_world_jp
-    elseif e.kind == "national" then name = (lang == "jp") and "label_world_jp" or "label_national_en"
-    elseif e.kind == "area" then name = "label_area_" .. lang
-    else return nil end
-    return THEME:GetPathG("", "TargetScoreLabel/" .. name)
+-- 0..5 JP, 6..11 EN, 12..14 shared rival slots.
+local labelSheet = THEME:GetPathG("", "TargetScoreLabel/Labels 3x5.png")
+local function LabelState(e, language)
+    local offset = (language or Language()) == "jp_" and 0 or 6
+    local slot = tonumber(e.slot) or 1
+    if e.kind == "self" then return offset end
+    if e.kind == "national" then return offset+4 end
+    if e.kind == "area" then return offset+5 end
+    if slot < 1 or slot > 3 then return nil end
+    if e.kind == "machine" then return offset+slot end
+    if e.kind == "rival" then return 11+slot end
 end
 local NAME_FONT  = "_geo 9 20px"
 
@@ -268,14 +267,18 @@ local function Slot(i)
             end,
         },
         Def.Sprite {
-            Name = "Label",
+            Name = "Label", Texture = labelSheet,
             InitCommand = function(s) s:halign(0):xy(P2Shift(LABEL_X), LABEL_IMG_Y):zoom(LABEL_IMG_ZOOM) end,
             FillRowCommand = function(s, params)
                 local e = params.entry
                 if not e then s:visible(false) return end
-                local path = LabelTexturePath(e)
-                if not path or path == "" then s:visible(false) return end
-                s:visible(true):Load(path):zoom(LABEL_IMG_ZOOM)
+                local state = LabelState(e, params.language)
+                if not state then s:visible(false) return end
+                if s.labelState ~= state then
+                    s:pause():setstate(state)
+                    s.labelState = state
+                end
+                s:visible(true):zoom(LABEL_IMG_ZOOM)
                 s:diffuse(e.kind == "self" and COLOR_TEXT_SELF_LABEL or COLOR_TEXT_OTHER)
             end,
         },

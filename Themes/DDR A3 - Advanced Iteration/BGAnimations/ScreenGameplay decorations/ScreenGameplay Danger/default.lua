@@ -11,10 +11,8 @@ if DSTYLE == "center" then
 		return options and table.search(options, '1Lives') and true or false
 	end
 	if path == "" then
-		Trace("[DDRSelection] DANGER(center)の画像が無いので何も出しません")
 		return Def.ActorFrame{}
 	end
-	Trace("[DDRSelection] DANGER は版の中央点滅(center)")
 	return Def.ActorFrame{
 		InitCommand=function(s) inDanger, failed = {}, {} end,
 		CurrentSongChangedMessageCommand=function(s) inDanger, failed = {}, {} s:playcommand("Refresh") end,
@@ -36,7 +34,6 @@ if DSTYLE == "center" then
 		};
 	}
 elseif DSTYLE ~= nil then
-	Trace("[DDRSelection] DANGER は版のもの(" .. DSTYLE .. ")。A3 の縄 / 文字は出しません")
 	return Def.ActorFrame{}
 end
 

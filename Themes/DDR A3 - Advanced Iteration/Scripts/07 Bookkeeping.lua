@@ -112,7 +112,6 @@ function B.Commit(transaction)
     if not transaction or not B.Record(transaction)then return false end
     -- A committed journal is safe to replay: transaction IDs suppress duplicates.
     if not B.Abort()then Trace("[Bookkeeping] committed journal will be recovered at next load")end
-    Trace("[Bookkeeping] committed "..transaction.id.." points="..transaction.amount)
     return true
 end
 function B.Recover()
@@ -138,7 +137,6 @@ function B.Recover()
         d.Paseli=v.old
         if not SaveDDRProfileDataByProfileID(v.id,d)then return false end
     end
-    Trace("[Bookkeeping] rolled back incomplete payment "..transaction.id)
     return B.Abort()
 end
 function B.Amount(entries,first,last,hour,weekday)

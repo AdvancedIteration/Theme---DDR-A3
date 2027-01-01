@@ -43,11 +43,9 @@ if DSTYLE == "center" then
 	local path = ""
 	pcall(function() path = THEME:GetPathB("", "ScreenGameplay decorations/ScreenGameplay Danger/DDRSelection/1st/warningbg", true) end)
 	if path == "" then
-		Trace("[DDRSelection] DANGER(center)の警告背景が無いので敷きません")
 		return t
 	end
 	local inDanger, failed = {}, {}
-	Trace("[DDRSelection] DANGER は版の敷き詰め警告背景(center): " .. path)
 	t[#t+1] = Def.ActorFrame{
 		InitCommand=function(s) inDanger, failed = {}, {} end,
 		CurrentSongChangedMessageCommand=function(s) inDanger, failed = {}, {} s:playcommand("Refresh") end,
@@ -83,11 +81,9 @@ if DSTYLE == "movie" then
 	local path = ""
 	pcall(function() path = THEME:GetPathB("", "ScreenGameplay decorations/ScreenGameplay Danger/DDRSelection/Extreme/danger", true) end)
 	if path == "" then
-		Trace("[DDRSelection] DANGER(movie)の動画が無いので何も出しません")
 		return t
 	end
 	local inDanger, failed = {}, {}
-	Trace("[DDRSelection] DANGER は版の全画面動画(movie): " .. path)
 	t[#t+1] = Def.ActorFrame{
 		InitCommand=function(s)
 			inDanger, failed = {}, {}
@@ -121,7 +117,6 @@ if DSTYLE == "movie" then
 end
 
 -- inori: プレイヤーごとのレーン幅の赤い覆い
-Trace("[DDRSelection] DANGER は版のレーン覆い(inori)")
 for _, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
 	local failed = false
 	t[#t+1] = Def.Quad{

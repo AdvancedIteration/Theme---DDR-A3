@@ -15,7 +15,7 @@
 
 local MFS_FILE  = "Save/DDRMachineFailedScores.lua"
 local MFS_KEEP  = 3        -- 筐体内の行は最大 3 位までなので、それより下は持たない
-local MFS_TRACE = true
+local MFS_TRACE = false
 
 local function MTrace(msg) if MFS_TRACE then Trace("[MachineFailed] " .. msg) end end
 

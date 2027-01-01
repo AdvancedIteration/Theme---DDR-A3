@@ -32,7 +32,6 @@ return Def.ActorFrame{
         screen:AddInputCallback(Filter)
         installed = { screen = screen, callback = Filter }
         _G[KEY] = installed
-        Trace("[LCYLInputGuard] installed before native evaluation input")
     end,
     OffCommand=function()
         if installed then pcall(function() installed.screen:RemoveInputCallback(installed.callback) end) end

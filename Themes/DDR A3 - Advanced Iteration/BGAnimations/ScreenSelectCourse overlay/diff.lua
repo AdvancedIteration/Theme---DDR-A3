@@ -241,7 +241,7 @@ end;
       -- 背景用のテクスチャ設定(フィルタ等)が当たるため、同じ画像でも見え方が
       -- 選曲画面と揃わない可能性がある。
       Def.Sprite{
-    Name="Grade",
+    Texture=THEME:GetPathG("", "ScreenSelectMusic/Ranks 18x1.png"), Name="Grade",
     InitCommand=function(s) s:draworder(5):visible(false):zoomx(GRADE_ZOOM_X):zoomy(GRADE_ZOOM_Y):x(GRADE_X):y(GRADE_Y) end,
     SetCommand=function(self)
         local st = GAMESTATE:GetCurrentStyle():GetStepsType()
@@ -275,11 +275,9 @@ end;
                         -- パーセント DP は 501/522 = 0.9598 で AA+ になる。
                         -- 選曲画面・リザルト・トータルリザルトはすべてスコア基準なので、
                         -- ここだけ食い違っていた(2026-09-06 修正)。→ docs/score.md
-                        -- GetPathG("ScreenSelectMusic/Grade","Failed") は
-                        -- "ScreenSelectMusic/Grade Failed" と同じファイルに解決する。
                         local tierStr = ToEnumShortString(
                             GetDDRA3TierString(top:GetScore(), grade == 'Grade_Failed'))
-                        self:Load(THEME:GetPathG("ScreenSelectMusic/Grade", tierStr))
+                        self:pause():setstate(tonumber(tierStr:match("%d+$")) or 0)
 
                         self:visible(true)
                     else

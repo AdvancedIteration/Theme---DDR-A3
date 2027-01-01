@@ -279,7 +279,6 @@ function StatsEngine()
 		end
 		-- The next screen may already have different current stats. Finalization is
 		-- for module cleanup/logging only: never broadcast an old stage's score here.
-		Trace("[StatsEngineLifecycle] finalized after gameplay exit " .. tostring(where))
 	end
 	
 	output.JudgmentMessageCommand=function(_, params)
@@ -378,7 +377,6 @@ function StatsEngine()
 	output.OffCommand=function()
 		if finalized or leaving then return end
 		leaving = true
-		Trace("[StatsEngineLifecycle] tween-off; native judgments remain active")
 	end
 	
 	return output, shared_data

@@ -3,6 +3,9 @@
 ContentNotices = {}
 local N = ContentNotices
 local FILE = 'Save/DDRContentNotices.lua'
+-- Preserve the three most recent library topics. Seasonal notices share the
+-- four-page login limit but never enter the append-only library inventory.
+local MAX_LOGIN_PAGES = 4
 local db, songs, courses
 local function call(object, method, fallback, ...)
     if not object or type(object[method]) ~= 'function' then return fallback end
@@ -60,7 +63,7 @@ end
 local function fresh()
     return {schema=1,seq=0,groups={},songs={},courseGroups={},courses={},topics={},read={}}
 end
-local function load()
+local function loadInventory()
     if db then return end
     db=fresh()
     local f=RageFileUtil:CreateRageFile()
@@ -144,7 +147,7 @@ local function inventory()
     return snap
 end
 function N.Scan()
-    load()
+    loadInventory()
     local snap=inventory()
     if not next(snap.songs) then log('empty song library; inventory preserved') return end
     if not db.initialized then
@@ -259,7 +262,22 @@ local function readKey(profileId)
     -- An unavailable profile must never inherit receipts from a recycled folder.
     return nil
 end
-function N.Pages(profileId)
+local function appendEvents(unseen,read,pn)
+    if not EVENT_SORT_ENABLE or type(EventNoticeList)~='function' then return end
+    -- The catalog is evaluated at login, so expired, disabled and empty
+    -- events never become a backlog. Leave overflow unread for the next login.
+    local ok,events=pcall(EventNoticeList,pn)
+    if not ok then log('event lookup failed: '..tostring(events)) return end
+    if type(events)~='table' then return end
+    for _,event in ipairs(events) do
+        if #unseen>=MAX_LOGIN_PAGES then break end
+        local receipt='event:'..event.id
+        if read[receipt]~=event.key then
+            unseen[#unseen+1]={kind='event',receipt=receipt,rev=event.key,items={event}}
+        end
+    end
+end
+function N.Pages(profileId,pn)
     if not db or not songs then N.Scan() end
     local pages={}
     local owner=readKey(profileId)
@@ -276,13 +294,15 @@ function N.Pages(profileId)
     end
     local unseen={}
     for _,page in ipairs(pages) do if read[page.kind]~=page.rev then unseen[#unseen+1]=page end end
+    if owner then appendEvents(unseen,read,pn) end
     return unseen
 end
 function N.Consume(profileId,page)
     local owner=readKey(profileId)
     if not owner then return end
     db.read[owner]=db.read[owner] or {}
-    db.read[owner][page.kind]=page.rev save()
+    -- One receipt per event ID and owner, with the occurrence as its value.
+    db.read[owner][page.receipt or page.kind]=page.rev save()
 end
 -- Exposed only for deterministic Lua tests; production calls Scan/Pages/Consume.
 function N.TestState(value,liveSongs,liveCourses) db=value songs=liveSongs or {} courses=liveCourses or {} end

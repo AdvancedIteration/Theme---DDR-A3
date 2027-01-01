@@ -29,8 +29,8 @@ CARD_PASS_SOUND_SECONDS = 64845 / 44100 -- Login epass.oggの総サンプル数/
 CARD_PASS_AFTER_SOUND = 0.5
 CARD_LOGIN_SCREEN = "ScreenSelectProfile"
 CARD_NEXT_SCREEN  = "ScreenSelectLanguage"   -- 白の後に移る画面(本家どおり言語選択から)
-CARD_TRACE = true
-CARD_ROUTE_TRACE = true  -- 常時受付の第1段階: 入力経路の観測だけ。判定・参加・保存は変更しない。
+CARD_TRACE = false
+CARD_ROUTE_TRACE = false  -- 常時受付の第1段階: 入力経路の観測だけ。判定・参加・保存は変更しない。
 CARD_PENDING_MAX = 2    -- ログイン前に引き継ぐパスは左右2人分。満杯/重複は音も遷移も追加しない。
 CARD_LANGUAGE_CANCELLED = false -- 言語画面から戻る場合は、退出中に新しい参加/パスを受け付けない。
 
@@ -184,7 +184,6 @@ function CardRouteTrace(stage, event, detail)
 				.. ",suspended=" .. tostring(suspended == true) .. ",panel=" .. tostring(panel and panel.step) .. "}"
 		end
 		if detail then parts[#parts+1] = tostring(detail) end
-		Trace("[LoginIngress] " .. table.concat(parts, " "))
 		return true
 	end)
 	return ok and logged == true
@@ -394,7 +393,6 @@ function CardLanguageJoinInput(event)
 	end)
 	if ok and joined then
         CardStartJoinSound(pn)
-        Trace("[StartJoin] accepted screen="..name.." transitioning="..tostring(transitioning).." player="..tostring(pn))
         return true
 	elseif not ok then CardTrace("言語選択の途中参加に失敗: " .. tostring(joined)) end
 	return false

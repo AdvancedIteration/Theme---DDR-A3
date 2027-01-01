@@ -64,17 +64,14 @@ return Def.ActorFrame {
 			GridPad.Apply(self, params, "SectionExpanded", 0, 0);
 		end,
 		-- Retain the advertisement image briefly while the folder opens.
-		Def.Sprite{
+		Def.ActorFrame{
 			Name="EventClosingBanner",
-			InitCommand=function(s) s:valign(0):visible(false) end,
+			InitCommand=function(s) s:visible(false) end,
 			SetCommand=function(s,p)
 				if not p or p.Index==nil then return end
 				s:stoptweening():visible(false):diffusealpha(0)
-				s.bannerPath = EventBar.Want(p) and FolderBanner.PathFor(p.Text) or nil
-				if not s.bannerPath then return end
-				if s.loaded~=s.bannerPath then s:Load(s.bannerPath);s.loaded=s.bannerPath end
-				local w=s:GetWidth()
-				s:zoom(w>0 and FolderBanner.BANNER_W/w or .5):y(FolderBanner.BANNER_TOP)
+				local path = EventBar.Want(p) and FolderBanner.PathFor(p.Text) or nil
+				FolderBanner.SetBanner(s,p.Text,path)
 			end,
 			EventFolderOpenPrepareCommand=function(s)
 				s:stoptweening():visible(s.bannerPath~=nil):diffusealpha(1)
@@ -84,6 +81,8 @@ return Def.ActorFrame {
 			end,
 			EventBannerHideCommand=function(s) s:visible(false) end,
 			EventFolderOpenCancelCommand=function(s) s:stoptweening():visible(false):diffusealpha(0) end,
+			Def.Sprite{Name="Art"},
+			Def.Sprite{Name="EventFrame"},
 		};
 		Def.Sprite{
 			Texture=THEME:GetPathG("","MusicWheelItem/"..Model().."selected"),
@@ -106,7 +105,7 @@ return Def.ActorFrame {
 			EventFolderOpenCancelCommand=function(s) s:stoptweening():diffusealpha(0) end,
 			EventFolderOpenPrepareCommand=function(s) s:stoptweening():diffusealpha(1) end,
 			EventFolderOpenCommand=function(s,p)
-				s:stoptweening():diffusealpha(1):linear(p.Seconds):diffusealpha(0)
+				s:stoptweening():diffusealpha(1):sleep(p.Delay or 0):linear(p.Seconds):diffusealpha(0)
 			end,
 		};
 		Def.Sprite{
@@ -117,12 +116,12 @@ return Def.ActorFrame {
 				s:diffusealpha(params.HasFocus and 1 or 0):diffuseramp():effectcolor1(color("1,1,1,0.2")):effectcolor2(color("1,1,1,1")):effectperiod(0.5)
 			end;
 		};
-		LoadFont("_dfghsgothic-w9 20px")..{
+		LoadFont("Japanese/_dfghsgothic-w9 20px")..{
 			InitCommand=function(s) s:maxwidth(320):diffuse(Color.Black) end,
 			EventFolderOpenCancelCommand=function(s) s:finishtweening():diffuse(Color.Black) end,
 			EventFolderOpenPrepareCommand=function(s) s:finishtweening():diffuse(1,1,1,1) end,
 			EventFolderOpenCommand=function(s,p)
-				s:finishtweening():diffuse(1,1,1,1):linear(p.Seconds):diffuse(Color.Black)
+				s:finishtweening():diffuse(1,1,1,1):sleep(p.Delay or 0):linear(p.Seconds):diffuse(Color.Black)
 			end,
 			SetCommand=function(self,params)
 				-- IMPORTANT: stoptweening ではなく finishtweening(2026-09-23)。

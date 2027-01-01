@@ -16,7 +16,6 @@ local function ShimVersion(on)
 	if STAGE_VERSION_SHIM then _VERSION = on and "Lua 5.3" or REAL_VERSION end
 end
 local function LoadStageFile(path)
-	if STAGE_VERSION_SHIM then Trace("[DanceStage] " .. path .. " を _VERSION=Lua 5.3 として読み込みます(実際は " .. REAL_VERSION .. ")") end
 	ShimVersion(true)
 	local ok, def = pcall(LoadActor, path)
 	ShimVersion(false)
@@ -47,7 +46,6 @@ local planSong = DanceStageCurSong()
 if not planSong then
 	-- 曲が取れない(デモ画面の読み込み時)。以前はここでエラーになって何も組まれなかったので、同じく組まない
 	DanceStage, BuildStage = "DEFAULT", false
-	Trace("[DanceStage] 曲が取れないのでステージを組みません")
 elseif DANCESTAGE_COURSE_LOAD_DECISION then
 	local decision = DANCESTAGE_COURSE_LOAD_DECISION
 	DanceStage = decision.plan.stage
@@ -61,9 +59,6 @@ else
 	local hasBG = song and song:HasBGChanges() or false
 	BuildStage = (VideoStage() and hasBG) or (not hasBG)
 end
-if BuildStage == false and type(SongFolderVideo) == "function" and SongFolderVideo(planSong) then
-	Trace("[DanceStage] ステージを組みません(全画面の動画 " .. tostring(SongFolderVideo(planSong)) .. ")")
-end
 DANCESTAGE_LOADED_STAGE = BuildStage and DanceStage or ""   -- 今組んだステージ(組まなかったら "")
 -- 今のステージを組んだときの曲(2026-10-30。コースで同じステージが続いても曲が替われば読み直すため)
 DANCESTAGE_LOADED_SONG = ""
@@ -71,25 +66,65 @@ if BuildStage and planSong then
 	pcall(function() DANCESTAGE_LOADED_SONG = planSong:GetSongDir() end)
 end
 
+local extra,readyCast
 if BuildStage then
 	if type(CreateDanceStageMovieSync)=="function" then stageMovieSync=CreateDanceStageMovieSync(planSong) end
 	
+-- Resolve a dedicated pair before loading its stage. The normal cast still
+-- loads between LoaderA and LoaderB, including when the add-ons are absent.
+local charactersWanted=GAMESTATE:IsDemonstration()
+for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+    if CharacterReadPref(pn)~="None" then charactersWanted=true end
+end
+local useAddons=charactersWanted and not GAMESTATE:IsDemonstration() and not GAMESTATE:IsCourseMode()
+    and not (type(IsLessonByDJ)=="function" and IsLessonByDJ())
+local function extension(kind)
+    local module="/Characters/DanceRepo/"..kind.."/Init.lua"
+    if not FILEMAN:DoesFileExist(module) then return end
+    local ok,result=pcall(function()
+        local options
+        if kind=="SongExpansion" then
+            A3_EXPANSION_STAGE_HISTORY=A3_EXPANSION_STAGE_HISTORY or {}
+            options={history=A3_EXPANSION_STAGE_HISTORY}
+        end
+        return assert(loadfile(module))()(planSong,DanceStage,DDRCharacterMotions.Materials,options)
+    end)
+    if ok and type(result)=="table" then return result end
+    if not ok then Trace("["..kind.."] stock play: "..tostring(result)) end
+end
+
+if useAddons then
+    local dedicated=extension("SongDance")
+    if not dedicated and type(A3DanceStageMode)=="function" and A3DanceStageMode()=="EXTENDED" then
+        dedicated=extension("SongExpansion")
+    end
+    if dedicated and dedicated.dedicated and type(dedicated.build)=="function" then
+        readyCast=LoadActor("Characters",dedicated)
+        if dedicated.pair then
+            extra=dedicated
+            local name=dedicated.stage
+            if type(name)=="string" and DDRCharacterMotions.Name(name)
+               and FILEMAN:DoesFileExist(StagesFolder..name.."/LoaderA.lua")
+               and FILEMAN:DoesFileExist(StagesFolder..name.."/Cameras.lua") then
+                DanceStage=name
+                DANCESTAGE_LOADED_STAGE=name
+            end
+        end
+    end
+end
+
 ------- DANCESTAGE LOADER 1 -------
 
 if type(DDRCaptureBlocked)=='function' and DDRCaptureBlocked(DanceStage) then
- Trace('[CaptureSafety] unpatched 0.5.0: no-seek fallback')
  t[#t+1]=LoadStageFile(THEME:GetPathB('', '_CaptureNoSeek'))
 else
  t[#t+1] = LoadStageFile(StagesFolder..DanceStage.."/LoaderA.lua" )
 end
 
 -------------- CHARACTERS --------------
--- Missing selectors/motions are handled per character, before native model load.
-local charactersWanted=GAMESTATE:IsDemonstration()
-for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
-    if CharacterReadPref(pn)~="None" then charactersWanted=true end
-end
-if charactersWanted then t[#t+1]=LoadActor("Characters")
+if charactersWanted then
+    if useAddons and not readyCast then extra=extension("GenericDance") end
+    t[#t+1]=readyCast or LoadActor("Characters",extra)
 else Listed={};Motion=nil end
 
 ------- DANCESTAGE LOADER 2 -------
@@ -103,6 +138,12 @@ end
 	t[#t+1] = LoadStageFile(StagesFolder..DanceStage.."/Cameras.lua" )
 
 
+    local custom
+    if extra and extra.camera and not (type(DDRCaptureBlocked)=="function" and DDRCaptureBlocked(DanceStage)) then
+        local ok,result=pcall(extra.camera,t,NumCameras,WaitTime)
+        if ok then custom=result else Trace((extra.dedicated and "[SongDance] stock camera: " or "[GenericDance] stock camera: ")..tostring(result)) end
+    end
+    if not custom then
 	CamRan=1
 	local CameraRandomList = {}
 	
@@ -135,6 +176,7 @@ end
 			self:queuecommand("TrackTime")
 		end,
 	};
+    end
 end;
 
 if stageMovieSync then t[#t+1]=stageMovieSync.Controller end
@@ -147,10 +189,20 @@ t[#t+1] = Def.Actor{ OnCommand=function() ShimVersion(false) end };
 if DDRCharacterMotions and DDRCharacterMotions.UnsafeScene then
  local record=DDRCharacterMotions.UnsafeScene(t,DANCESTAGE_LOADED_STAGE)
  if record then
-  Trace('[ModelSafety] normal background fallback stage='..record.stage..' motion='..record.motion..' crash='..record.stamp)
+  DDRCharacterMotions.RecordScene()
   DANCESTAGE_LOADED_STAGE='';Listed={};Motion=nil
   return Def.ActorFrame{Name='DanceStageRoot',LoadActor(THEME:GetPathB('ScreenGameplay','background/Background'))}
  end
+ DDRCharacterMotions.RecordScene(t,DANCESTAGE_LOADED_STAGE)
 end
 
+if BuildStage and DDRCharacterMotions and DDRCharacterMotions.PrepareModelDraw then
+    DDRCharacterMotions.PrepareModelDraw(t)
+end
+if BuildStage and DanceStage == "(X) CAPTURE ME" and not A3CaptureLight()
+    and not HasVideo() and not GAMESTATE:IsCourseMode() and not GAMESTATE:IsDemonstration()
+    and not DDRCaptureBlocked(DanceStage) then
+    local monitor = assert(loadfile(THEME:GetPathB("", "_CaptureLive")))()
+    t = monitor(t, extra)
+end
 return t;

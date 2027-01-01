@@ -43,7 +43,6 @@ function GenreSortBuild()
 		data.folders[i], data.levels[i], data.labels[i] = list, i, name
 		data.count = data.count + #list
 	end
-	Trace(string.format("[GenreSort] %s 曲=%d フォルダ=%d", st, data.count, #names))
 	return data
 end
 

@@ -75,7 +75,6 @@ local function GameOverActor(pn, file)
 				self:x(GetPositionOniGamerOverX(pn));
 				self:sleep(0.5);
 				self:visible(true);
-				Trace("[GameOver] " .. ToEnumShortString(pn) .. " に GAME OVER を出しました")
 			end
 		end;
 		NextCourseSongMessageCommand=function(self)
@@ -92,7 +91,6 @@ local function GameOverActor(pn, file)
 			self:x(GetPositionOniGamerOverX(pn));
 			self:sleep(0.5);
 			self:visible(true);
-			Trace("[GameOver] " .. ToEnumShortString(pn) .. " に GAME OVER を出しました(譜面が消えた)")
 		end;
 	};
 end

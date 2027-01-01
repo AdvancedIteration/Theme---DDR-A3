@@ -9,7 +9,7 @@
 --   ・上部のステージ表示 CHECKING / 説明画像 3 枚 / ゲージの白黒点滅(Legacy から移植)
 -- 強制はプロファイルに残さない: 曲の前に Preferred を控え、リザルトの後(ScreenProfileSave の前)に戻す。
 LCYL_ENABLE = true
-LCYL_TRACE  = true
+LCYL_TRACE  = false
 LCYL_TITLES  = { ["steps to the star"] = true, ["let's check your level!"] = true }   -- 小文字で比べる(表示名 / 翻字名 / 曲フォルダ名)
 LCYL_FORCED_MODS = "1x, bar, no randomspeed"      -- ModsLevel_Preferred / Song / Current に当てる
 -- オプション画面で「見た目だけ」強制値にフォーカスを移す行(0 始まり)。Speed の 3 = x1

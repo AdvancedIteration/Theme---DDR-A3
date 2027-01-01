@@ -140,6 +140,110 @@ local function pref(name)
     local ok,value=pcall(function()return PREFSMAN:GetPreference(name)end)
     return ok and value or nil
 end
+
+-- OutFox 0.5 Legacy OpenGL can retain the 2D texture coordinates on unit 1
+-- during Model draws. Inspect only the renderer change in the supported build.
+-- The independent sound-position patch does not touch this range.
+local UV_COUNT=32768
+local UV_OFFSET=11436876
+local UV_ORIGINAL='0f1f4000ff151a6ef80085c075f685f60f8846040000488b7b'..
+    '08488b4b10482bcf48b8676666666666666648f7e948c1fa03'..
+    '488bc248c1e83f4803d03bf20f8f18040000488d34b6837cb7'..
+    '04000f840a030000837cb70c000f84ff020000440fb67cb711'
+local UV_PATCHED='ff151e6ef80085c075f6488b7b0885f60f8846040000488d34'..
+    'b6488d04b7483b43100f833404000083780400740483780c00'..
+    '0f8425030000440fb678114c8b35803d97034d85f6741bb9c1'..
+    '84000041ffd6b978800000ff15006ef800b9c084000041ffd6'
+local uvState,uvReserved
+
+local function legacyGL()
+    if type(ProductFamily)~='function' or ProductFamily()~='OutFox'
+        or type(ProductVersion)~='function' or ProductVersion()~='0.5-git-71b3e5ec00'
+        or type(VersionDate)~='function' or tostring(VersionDate())~='20250907' then return false end
+    local ok,name=pcall(function() return DISPLAY:GetRenderer() end)
+    if ok and type(name)=='string' then
+        name=name:lower()
+        if name:find('glad',1,true) or name:find('vulkan',1,true) or name:find('direct3d',1,true)
+            or name:find('d3d',1,true) or name=='null' then return false end
+        if name=='opengl' or name=='legacy opengl' then return true end
+    end
+    -- A renderer list names the preferred backend first.
+    return tostring(pref('VideoRenderers')):lower():match('^%s*([^,%s]+)')=='opengl'
+end
+
+local function readModelPatch()
+    local file=RageFileUtil.CreateRageFile()
+    local ok,result=pcall(function()
+        if not file:Open('/Program/OutFox.exe',1) then return 'unknown' end
+        local bytes={}
+        -- ReadBytes can stop at a NUL. An empty byte is valid only if Tell advanced.
+        for i=1,#UV_PATCHED/2 do
+            local offset=UV_OFFSET+i-1
+            file:Seek(offset)
+            local byte=file:ReadBytes(1)
+            if type(byte)~='string' or file:Tell()~=offset+1 then return 'unknown' end
+            bytes[i]=string.format('%02x',byte:byte() or 0)
+        end
+        local data=table.concat(bytes)
+        if data==UV_PATCHED then return 'patched' end
+        if data==UV_ORIGINAL then return 'unpatched' end
+        return 'unknown'
+    end)
+    file:destroy()
+    return ok and result or 'unknown'
+end
+
+local function containsModel(node)
+    if type(node)~='table' then return false end
+    if node.Class=='Model' then return true end
+    for _,child in ipairs(node) do
+        if containsModel(child) then return true end
+    end
+    return false
+end
+
+-- Called only after camera assembly and recovery, before native construction.
+-- Multiple scenes can be prepared before the first one is actually drawn.
+function M.PrepareModelDraw(scene)
+    if uvReserved or uvState=='patched' or uvState=='other' then return end
+    if not legacyGL() then uvState='other';return end
+    if not containsModel(scene) then return end
+    if not uvState then
+        local ok,value=pcall(readModelPatch)
+        uvState=ok and value or 'unknown'
+        Trace('[ModelUV] renderer='..uvState..' mode='..(uvState=='patched' and 'A' or 'B'))
+        if uvState=='patched' then return end
+    end
+    -- A zero-area quad leaves no pixels. Alpha zero or visible(false) before
+    -- the draw would skip the engine's shared sprite array allocation.
+    table.insert(scene,1,Def.ActorFrame{
+        Name='ModelUVGuard',
+        Def.ActorMultiVertex{
+            Name='Reserve',
+            InitCommand=function(self)
+                if uvReserved then return end
+                local v={{0,0,0},{1,1,1,1},{0,0}}
+                local vertices={}
+                for i=1,UV_COUNT do vertices[i]=v end
+                self:SetVertices(vertices):SetDrawState{Mode='DrawMode_Quads',First=1,Num=UV_COUNT}
+                self:zwrite(false):ztest(false)
+            end
+        },
+        OnCommand=function(self)
+            if uvReserved then self:visible(false);return end
+            local mesh=self:GetChild('Reserve')
+            self:SetDrawFunction(function()
+                if not uvReserved then
+                    mesh:Draw()
+                    uvReserved=true
+                    Trace('[ModelUV] reserved='..UV_COUNT)
+                end
+                self:visible(false)
+            end)
+        end
+    })
+end
+
 local function stampOf(path)return path:match('(%d%d%d%d%-%d%d%-%d%d%-%-%d%d%.%d%d%.%d%d)')end
 local function stampTime(stamp)
     local y,m,d,h,n,s=tostring(stamp):match('(%d+)%-(%d+)%-(%d+)%-%-(%d+)%.(%d+)%.(%d+)')
@@ -163,6 +267,9 @@ function M.CrashScene(crash,main,theme,driver,version,stamp)
        not tostring(driver):find(renderer,1,true)then return nil end
     local stage,characters,motion;local loaded={}
     for line in tostring(theme or ''):gmatch('[^\r\n]+')do
+        if line:find('[ModelRecovery] ',1,true) then
+            stage,characters,motion=line:match('%[ModelRecovery%] stage=(.-) characters=(.-) motion=(.*)$')
+        end
         if line:find('/LoaderA.lua',1,true)then loaded={}end
         local name,actual=line:match('%[CharacterMotion%] loaded character=(.-) motion=(.-) bones=')
         if name then loaded[name]=actual end
@@ -237,16 +344,7 @@ function M.AssetHash(path)
     end
     return 'stat:'..tostring(FILEMAN:GetHashForFile(path))
 end
-function M.UnsafeScene(def,stage,records,version,driver,renderer)
-    version=version or tostring(ProductVersion())
-    driver=driver or tostring(pref('LastSeenVideoDriver')or'')
-    renderer=renderer or tostring(pref('VideoRenderers')or'')
-    if not renderer:lower():find('opengl',1,true)then return nil end
-    local eligible={}
-    for _,r in ipairs(records or M.RecoveryRecords())do
-        if r.stage==stage and r.driver==driver and version:find(r.build,1,true)then eligible[#eligible+1]=r end
-    end
-    if #eligible==0 then return nil end
+local function sceneModels(def)
     local models,paths={},{ }
     local function visit(node)
         if type(node)~='table'then return end
@@ -266,6 +364,69 @@ function M.UnsafeScene(def,stage,records,version,driver,renderer)
         for _,child in ipairs(node)do visit(child)end
     end
     visit(def)
+    return models,paths
+end
+
+-- Crash recovery reads this record after a native renderer fault.
+function M.RecordScene(def,stage)
+    if not tostring(ProductVersion()):match('^0%.5') or
+       not tostring(pref('VideoRenderers')):lower():find('opengl',1,true) then return end
+    if M.Name(stage) and def then
+        local models=sceneModels(def)
+        local names,motion={},nil
+        for _,model in ipairs(models) do
+            if not M.Name(model.name) or not M.Name(model.motion) or (motion and motion~=model.motion) then
+                Trace('[ModelRecovery] clear');return
+            end
+            names[#names+1]=model.name
+            motion=model.motion
+        end
+        if motion then
+            Trace('[ModelRecovery] stage='..stage..' characters='..table.concat(names,',')..' motion='..motion)
+            return
+        end
+    end
+    Trace('[ModelRecovery] clear')
+end
+
+-- LoaderStar chooses each star's material randomly. A previous recovery may
+-- list only part of the palette. Accept it only if every recorded file still
+-- matches, the palette is complete on disk and no other files were added.
+local function sameStarAssets(old,new,stars)
+    if not (stars and old and new) then return false end
+    local keep,palette,known={},0,0
+    for entry in new:gmatch('[^;]+') do
+        local colour=entry:sub(1,#stars)==stars and entry:sub(#stars+1):match('^[1-4]%.txt=')
+        if colour then
+            palette=palette+1
+            if (';'..old..';'):find(';'..entry..';',1,true) then
+                known=known+1
+                keep[#keep+1]=entry
+            end
+        else keep[#keep+1]=entry end
+    end
+    return palette==4 and known>0 and known<4 and table.concat(keep,';')==old
+end
+
+function M.UnsafeScene(def,stage,records,version,driver,renderer)
+    version=version or tostring(ProductVersion())
+    driver=driver or tostring(pref('LastSeenVideoDriver')or'')
+    renderer=renderer or tostring(pref('VideoRenderers')or'')
+    if not renderer:lower():find('opengl',1,true)then return nil end
+    local eligible={}
+    for _,r in ipairs(records or M.RecoveryRecords())do
+        if r.stage==stage and r.driver==driver and version:find(r.build,1,true)then eligible[#eligible+1]=r end
+    end
+    if #eligible==0 then return nil end
+    local models,paths=sceneModels(def)
+    local stars
+    if stage=='(X) DANCING RAYS' or stage=='(X2) CLUB' then
+        local dir='/DanceStages/'..stage..'/Stars/'
+        if paths[dir..'Star.txt'] then
+            stars=dir
+            for i=1,4 do paths[dir..i..'.txt']=true end
+        end
+    end
     local function fingerprint()
         for _,file in ipairs({'LoaderA.lua','LoaderB.lua','Cameras.lua'})do paths['/DanceStages/'..stage..'/'..file]=true end
         local hashes={}
@@ -286,7 +447,7 @@ function M.UnsafeScene(def,stage,records,version,driver,renderer)
             table.sort(names)
             if valid and table.concat(names,'\t')==table.concat(r.characters,'\t')then
                 local assets=fingerprint()
-                if not r.assets then
+                if not r.assets or sameStarAssets(r.assets,assets,stars) then
                     r.assets=assets
                     if assets and not records then WritePrefToFile(RECOVERY_PREF,M.WriteRecovery(M.recoveryRecords))end
                 end

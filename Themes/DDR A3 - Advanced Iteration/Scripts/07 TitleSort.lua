@@ -153,7 +153,6 @@ function TitleSortBuild()
 			local rank,key,known=TitleSortClassify(title,translit)
 			if not known then
 				missing=missing+1
-				Trace("[TitleSort] 読み辞書未登録: "..title.." / "..translit.." / "..song:GetSongDir())
 			end
 			if not groups[rank] then groups[rank]={}; ranks[#ranks+1]=rank end
 			groups[rank][#groups[rank]+1]={song=song,steps=steps,diff=steps:GetDifficulty(),key=key,ord=0}

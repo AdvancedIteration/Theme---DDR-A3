@@ -58,9 +58,7 @@ local BD_PLATE_Y0, BD_PLATE_Y1   = 48 / 332, 328 / 332
 
 -- 黒い台の中(台のローカル比率)
 local GRAPH_CX, GRAPH_W  = 0.50, 0.255
-local GRAPH_Y0, GRAPH_Y1 = 0.260, 0.965
-local DEMOTION_AT        = 0.88            -- 降格ライン(グラフの上端からの割合)
-local ADVANCE_AT         = 0.12            -- 昇格ライン(〃)。GOLD では引かない
+local GRAPH_Y0, GRAPH_Y1 = 0.260, 0.870     -- 下端に降格ラベルの高さを確保し、累計行との重なりを防ぐ
 local ROW1_Y, ROW2_Y     = 0.073, 0.177
 local REMAIN_Y           = 0.073
 local TEXT_L, TEXT_R     = 0.025, 1.000
@@ -89,27 +87,27 @@ local AL_LEFT    = 1 / 200                 -- 水平線の左端
 local AL_H_RIGHT = 97 / 200                -- 傾斜が始まる位置 = グラフの右端に合わせる
 
 -- 文字。**NotoSans 系の太いフォント**（2026-09-13 ユーザー指定）。
--- IMPORTANT: **`_notosansjp black 24px` を直接指定してはいけない。**
+-- IMPORTANT: **`Japanese/_dfheiseigothic-w9 black 24px` を直接指定してはいけない。**
 --   あの ini の `[main]` は **`range basic-japanese=0`（U+3000..30FF）** だけで
 --   **ASCII を 1 文字も持たない**ので、数字や英字がかなのグリフへ化ける
 --   （2026-09-13 の実機で「第ひ回 よゐろゅゆわ」のように文字化けした）。
 --   **それを import しているホスト側のフォントを使うこと**。
 --   `_helveticaneuelt w1g 75 bd 24px` = 欧文は Helvetica Bold、日本語は
---   `import=_notosansjp black 24px`（ジャケット下の曲名と同じ組み合わせ。→ docs/fonts.md）。
+--   `import=Japanese/_dfheiseigothic-w9 black 24px`（ジャケット下の曲名と同じ組み合わせ。→ docs/fonts.md）。
 -- zoom の基準: このフォントの**漢字の高さは 21px**（Baseline 22 - Top 1）、
 --   **欧文の高さは 17px**（Baseline 26 - Top 9）。混ざる行は漢字基準、
 --   数字だけの行は欧文基準で割る。
 -- IMPORTANT: 本家も**値の文字はラベルより小さい**（参考画像の「順位 1316」）ので、
 --   行のラベルと値は同じ zoom でよい。
-local FONT         = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px"
+local FONT         = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px"
 -- 細いほうのフォント。日付 / 残り / 行の値に使う。
 -- IMPORTANT: **テーマが持っていた日本語入りのフォントは Black と Bold だけ**だったので、
 --   「もっと細く」に応えるために **Noto Sans JP Medium から新しく生成した**
 --   (2026-09-13。`Tools_fontgen.py`。→ docs/fonts.md)。
---     `_notosansjp medium 20px` … 和文ページ(漢字の実測 17.1px)
---     `_notosans medium 20px`   … 欧文 + `import=_notosansjp medium 20px`(欧文 15.5px)
+--     `Japanese/_dfheiseigothic-w9 medium 20px` … 和文ページ(漢字の実測 17.1px)
+--     `_notosans medium 20px`   … 欧文 + `import=Japanese/_dfheiseigothic-w9 medium 20px`(欧文 15.5px)
 --   **新規ファイルなので、これを入れた回だけ再起動が要る。**
-local FONT_THIN    = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_notosans medium 20px"
+local FONT_THIN    = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_notosans medium 20px"
 -- 太いほうは **漢字 21px / 欧文 17px**。混ざる行は漢字基準、数字だけの行は欧文基準で割る。
 -- IMPORTANT: 2026-09-13 に**アドバンスボーダー / レート / クラス以外を 1 段階(2px)小さく**した。
 local TITLE_ZOOM    = 24 / 21   -- 見出し(混ざる)
@@ -139,7 +137,6 @@ do
 	local chunk = loadfile(THEME:GetPathB("", "_LeagueText"))
 	local ok, m = pcall(chunk)
 	if not ok or type(m) ~= "table" then
-		Trace("[LeaguePanel] _LeagueText を読めません: " .. tostring(m))
 		m = { LP = "jp_", TXT = {}, DateStr = function() return "" end,
 		      PeriodStr = function() return "" end, RemainStr = function() return "" end }
 	end
@@ -173,7 +170,6 @@ local function LY(y) return y - FRAME_H / 2 end
 local function Img(file)
 	local p = THEME:GetPathG("", G .. file, true)
 	if p and p ~= "" then return p end
-	Trace("[LeaguePanel] 画像が見つかりません: " .. G .. file)
 	return nil
 end
 
@@ -192,6 +188,11 @@ local GY0 = PY0 + PH * GRAPH_Y0
 local GY1 = PY0 + PH * GRAPH_Y1
 local GH  = GY1 - GY0
 
+local function GraphFraction(value, data)
+	if type(LeagueGraphFraction) ~= "function" then return 0 end
+	return LeagueGraphFraction(value, data.target, data.keep, data.adv, data.graphMax) or 0
+end
+
 local t = Def.ActorFrame{
 	-- IMPORTANT: **呼ぶ側が InitCommand を `..{}` で付けてはいけない**(`..` は上書き)。
 	--   位置・大きさ・描画順は引数(x / y / zoom / draworder)で渡すこと。
@@ -205,11 +206,10 @@ local t = Def.ActorFrame{
 	LeagueShowCommand=function(s, params)
 		local id = params and params.id
 		if type(LeaguePanelData) ~= "function" then
-			Trace("[LeaguePanel] LeaguePanelData が無い(Scripts が古い)") return
+ return
 		end
 		local ok, d = pcall(LeaguePanelData, id)
 		if not ok or type(d) ~= "table" then
-			Trace("[LeaguePanel] 出す値がありません ok=" .. tostring(ok) .. " d=" .. tostring(d))
 			return
 		end
 		-- 再表示前に古い退場とLeagueHideの予約を取り消す。
@@ -292,7 +292,7 @@ end)
 -- IMPORTANT: 白は **影(shadow)ではなく ① 真下に置く白い複製 + ② 縁取り(strokecolor)**。
 --   `shadowlengthy` を 0 にすると影は文字の真後ろに隠れて見えない(ずらして初めて見えるもの)。
 --   縁取りは**このフォントが `-stroke` ページを持っている**から出せる
---   (`_helveticaneuelt w1g 75 bd 24px [main-stroke]` と取り込み先の `_notosansjp black 24px [*-stroke]`)。
+--   (`_helveticaneuelt w1g 75 bd 24px [main-stroke]` と取り込み先の `Japanese/_dfheiseigothic-w9 black 24px [*-stroke]`)。
 --   ただし縁取りは 1px ぶんしか無く弱かった(2026-09-13 ユーザー)ので、
 --   **白い複製を ADV_GLOW_DY だけ下にずらして敷いて**強めている。にじませてはいない。
 --   **複製は必ずラベルより先に足すこと**(後に足すと黒い本体を覆う)。
@@ -333,18 +333,6 @@ t[#t+1] = Def.BitmapText{ Font = FONT, Name = "Advance",
 t[#t+1] = Sprite("Graph.png", function(s)
 	s:valign(0):halign(0):xy(GX, GY0):zoomto(GW, GH)
 end)
--- 降格ラインより下はベタ赤(本家と同じ。素材ではなく Quad)
-t[#t+1] = Def.Quad{
-	InitCommand=function(s)
-		s:valign(0):halign(0):xy(GX, GY0 + GH * DEMOTION_AT)
-		s:zoomto(GW, GH * (1 - DEMOTION_AT)):diffuse(color("#FF0000"))
-	end,
-	LeagueFillCommand=function(s, p)
-		-- 所属なしには降格ラインが無い(落ちる先が無い)ので出さない
-		s:visible((tonumber(p.d.keep) or 0) > 0)
-	end,
-}
-
 -- 降格ライン(赤い水平線が画像の上から 8.1%。左端をグラフの左端に合わせ、
 -- ラベルの右端が台の右端に来る幅にする)
 do
@@ -355,10 +343,14 @@ do
 				local w = GW / (DL_H_RIGHT - DL_LEFT)
 				local h = 43 * w / 200
 				s:halign(0):valign(0)
-				s:xy(GX - w * DL_LEFT, GY0 + GH * DEMOTION_AT - h * DL_LINE_Y)
+				s:xy(GX - w * DL_LEFT, GY1 - h * DL_LINE_Y)
 				s:zoomto(w, h)
+				s.leagueLineHeight = h
 			end,
-			LeagueFillCommand=function(s, pp) s:visible((tonumber(pp.d.keep) or 0) > 0) end,
+			LeagueFillCommand=function(s, pp)
+				s:visible((tonumber(pp.d.keep) or 0) > 0)
+				s:y(GY1 - GH * GraphFraction(pp.d.keep, pp.d) - s.leagueLineHeight * DL_LINE_Y)
+			end,
 		}
 	end
 end
@@ -372,10 +364,14 @@ do
 				local w = GW / (AL_H_RIGHT - AL_LEFT)
 				local h = s:GetHeight() * w / s:GetWidth()
 				s:halign(0):valign(0)
-				s:xy(GX - w * AL_LEFT, GY0 + GH * ADVANCE_AT - h * AL_LINE_Y)
+				s:xy(GX - w * AL_LEFT, GY1 - h * AL_LINE_Y)
 				s:zoomto(w, h)
+				s.leagueLineHeight = h
 			end,
-			LeagueFillCommand=function(s, pp) s:visible((tonumber(pp.d.adv) or 0) > 0) end,
+			LeagueFillCommand=function(s, pp)
+				s:visible((tonumber(pp.d.adv) or 0) > 0)
+				s:y(GY1 - GH * GraphFraction(pp.d.adv, pp.d) - s.leagueLineHeight * AL_LINE_Y)
+			end,
 		}
 	end
 end
@@ -392,10 +388,7 @@ do
 				s:halign(1):valign(0.5):zoomto(w, h)
 			end,
 			LeagueFillCommand=function(s, pp)
-				local frac = 0
-				if type(LeagueGraphFraction) == "function" then
-					frac = LeagueGraphFraction(pp.d.score, pp.d.target, pp.d.keep, pp.d.adv) or 0
-				end
+				local frac = GraphFraction(pp.d.score, pp.d)
 				local w = GW / YS_BAND_W
 				s:xy(GX + GW + w * (1 - YS_BAND_X0 - YS_BAND_W), GY0 + GH * (1 - frac))
 			end,

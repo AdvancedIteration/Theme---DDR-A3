@@ -203,8 +203,6 @@ local function BandActor(name, isDown)
 					s:xy(SCREEN_CENTER_X, isDown and (SCREEN_BOTTOM - half) or (SCREEN_TOP + half))
 				end
 				if i == 1 then
-					Trace(string.format("[BreakTime] band %s: tex=%dx%d screen=%dx%d pos=(%.1f,%.1f) zoom=(%.3f,%.3f)",
-						name, w, h, SCREEN_WIDTH, SCREEN_HEIGHT, s:GetX(), s:GetY(), s:GetZoomX(), s:GetZoomY()))
 				end
 			end,
 		}

@@ -10,7 +10,6 @@ fallback.InitCommand = function(self)
 	if originalInit then originalInit(self) end
 	self.ddrThemeScoreOnly = not THEME:GetMetric("Gameplay", "UseInternalScoring")
 	self.ddrNativeScoreTraces = 0
-	Trace("[DDRNativeScore] initialized themeOnly=" .. tostring(self.ddrThemeScoreOnly) .. " Lua=" .. tostring(_VERSION))
 end
 
 fallback.ScoringWindowMessageCommand = function(self, params)
@@ -23,8 +22,6 @@ fallback.ScoringWindowMessageCommand = function(self, params)
 	params.score, params.ScoreLimit = 0, 0
 	if self.ddrNativeScoreTraces < 4 then
 		self.ddrNativeScoreTraces = self.ddrNativeScoreTraces + 1
-		Trace(string.format("[DDRNativeScore] blocked type=%s score=0 ScoreLimit=0",
-			tostring(params.Type)))
 	end
 end
 

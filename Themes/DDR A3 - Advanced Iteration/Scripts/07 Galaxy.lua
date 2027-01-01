@@ -56,7 +56,7 @@ GALAXY_BACKGROUND_ENABLE  = true    -- 選曲 / リザルトの背景
 GALAXY_SUMMARY_TOO        = true    -- トータルリザルト(ScreenEvaluationSummary)にも同じ BGM と背景を出す
 
 -- ログ([Galaxy])。BGM の決定は「前回と違うとき」だけ出す。
-GALAXY_TRACE = true
+GALAXY_TRACE = false
 
 -- 素材の名前(前方一致で 1 件に絞れる名前にしてある)
 GALAXY_BGM1 = "_galaxy bgm1"          -- Sounds/_galaxy bgm1 (loop).ogg
@@ -74,7 +74,6 @@ function ExtraStageTypePref()
 	if v == nil then
 		v = "NORMAL"
 		WritePrefToFile("ExtraStageType", v)
-		Trace("[Galaxy] ExtraStageType を初期化しました: " .. v)
 	end
 	for _, name in ipairs(EXTRA_STAGE_TYPE_VALUES) do
 		if v == name then return v end
@@ -130,7 +129,6 @@ local lastSelectBGM = nil
 function SelectMusicBGMPath()
 	if type(StreamingMode) == "function" and StreamingMode() then
 		if GALAXY_TRACE and lastSelectBGM ~= "stream" then
-			Trace("[Galaxy] 選曲 BGM = なし(STREAM MODE)")
 			lastSelectBGM = "stream"
 		end
 		return nil
@@ -143,12 +141,10 @@ function SelectMusicBGMPath()
 	end
 	local path = THEME:GetPathS("", name, true)
 	if path == nil or path == "" then
-		Trace("[Galaxy] 音源が見つかりません: " .. tostring(name) .. " → 従来の BGM に戻します")
 		name = GALAXY_SELECT_BGM_NORMAL
 		path = THEME:GetPathS("", name)
 	end
 	if GALAXY_TRACE and lastSelectBGM ~= path then
-		Trace("[Galaxy] 選曲 BGM = " .. tostring(name) .. " (" .. why .. DebugTag() .. ")")
 		lastSelectBGM = path
 	end
 	return path
@@ -164,11 +160,9 @@ function ResultBGMPath(screenName)
 	local name = GalaxyBGMName()
 	local path = THEME:GetPathS("", name, true)
 	if path == nil or path == "" then
-		Trace("[Galaxy] リザルト BGM の音源が見つかりません: " .. tostring(name))
 		return nil
 	end
 	if GALAXY_TRACE then
-		Trace("[Galaxy] リザルト BGM = " .. tostring(name) .. " (" .. tostring(screenName) .. DebugTag() .. ")")
 	end
 	return path
 end
@@ -187,7 +181,6 @@ function GalaxyBackgroundPath(screenName)
 		end
 	end
 	if not file then
-		Trace("[Galaxy] 背景が見つかりません: " .. dir .. GALAXY_BACKGROUND .. ".*")
 		return nil
 	end
 	return file
@@ -236,7 +229,6 @@ function GalaxyMarkStagePlayed()
 	GALAXY_RESULT.playedLevel = lv
 	GALAXY_RESULT.condition   = nil   -- リザルトで決め直す
 	if GALAXY_TRACE then
-		Trace("[GalaxyResult] プレー開始 playedLevel=" .. tostring(lv) .. DebugTag())
 	end
 end
 
@@ -277,12 +269,6 @@ function GalaxyMarkResult()
 	GALAXY_RESULT.condition = cond
 
 	if GALAXY_TRACE then
-		Trace("[GalaxyResult] リザルトの条件 = " .. tostring(cond)
-			.. " playedLevel=" .. tostring(lv)
-			.. " cleared=" .. tostring(cleared)
-			.. " flare=" .. tostring(FlareMode)
-			.. " flareVI=" .. tostring(flareOk)
-			.. DebugTag())
 	end
 end
 
@@ -301,7 +287,6 @@ function ResultConditionBGMPath(screenName)
 	local name = (cond == "babylon") and GALAXY_RESULT_BGM_OK or GALAXY_RESULT_BGM_NG
 	local path = THEME:GetPathS("", name, true)
 	if path == nil or path == "" then
-		Trace("[GalaxyResult] 音源が見つかりません: " .. tostring(name) .. " → 従来の BGM に戻します")
 		return nil
 	end
 	return path
@@ -351,7 +336,6 @@ function ResultConditionBackgroundPath(screenName)
 	for _, ext in ipairs({ ".mp4", ".avi", ".mov", ".mkv", ".png", ".jpg" }) do
 		if FILEMAN:DoesFileExist(dir .. name .. ext) then return dir .. name .. ext end
 	end
-	Trace("[GalaxyResult] 背景が見つかりません: " .. dir .. name .. ".*")
 	return nil
 end
 
@@ -430,7 +414,6 @@ function GalaxySampleMusicPreviewModeMetric()
 	local ok, suppress = pcall(GalaxySuppressSongPreview)
 	if ok and suppress == true then mode = GALAXY_PREVIEW_MODE_SUPPRESS end
 	if GALAXY_TRACE then
-		Trace("[Galaxy] SampleMusicPreviewMode metric -> " .. mode .. DebugTag())
 	end
 	return mode
 end
@@ -585,8 +568,6 @@ function GalaxyEncorePrepare()
 	if song ~= nil then
 		local okPref = pcall(function() GAMESTATE:SetPreferredSong(song) end)
 		if GALAXY_TRACE then
-			Trace(string.format("[Encore] 次の選曲画面の初期曲 = %s/%s(%s。候補 %d 件)SetPreferredSong ok=%s",
-				tostring(song:GetGroupName()), tostring(song:GetMainTitle()), tostring(how), tonumber(n) or 0, tostring(okPref)))
 		end
 	end
 	if not ENCORE_FORCE_EXPERT then return end

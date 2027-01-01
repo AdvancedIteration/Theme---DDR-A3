@@ -1,4 +1,4 @@
--- ゲームプレイの専用背景動画(DDR SELECTION の 18 曲 / Lesson by DJ)。ScreenGameplay underlay.lua が読む。
+-- ゲームプレイの専用背景動画(DDR SELECTION の 18 曲)。ScreenGameplay underlay.lua が読む。
 -- 2026-09-30: 以前は ScreenGameplay background で描いていたが、本体の「背景の明るさ」(Preferences の BGBrightness。
 --   この環境 0.7)の暗幕が曲の背景の上にかかり、その下の background レイヤーの動画まで暗くなっていた。
 --   underlay は暗幕より上・矢印より下なので、本体の明るさ設定に関係なく動画の元の明るさで出る(ユーザー選択 A 案)。
@@ -33,7 +33,6 @@ local FILL_DIM      = 0.45            -- 埋めた部分を暗くする黒の濃
 local END_MARGIN    = 0.05            -- 動画の長さより何秒早く消すか(最後のコマが残るのを避ける)
 
 local movie = (type(DDRSelectionBackgroundMovie) == "function") and DDRSelectionBackgroundMovie() or nil
-if not movie and type(LessonByDJMovie) == "function" then movie = LessonByDJMovie() end
 -- 2026-10-09: 曲の全画面 BGA をテーマが代わりに再生する(ループさせない)。判定と元の BGA を切るのは underlay。
 --   見た目を変えないため、エンジンの BGA と同じく画面いっぱいに引き伸ばし、
 --   本体の「背景の明るさ」(BGBrightness)と同じ暗さの黒を上に重ねる(このレイヤーは本体の暗幕より上のため)。
@@ -62,9 +61,7 @@ local courseMode = (not movie) and GAMESTATE:IsCourseMode() and type(CourseSongD
 if courseMode then songMode = true ReadDim() end
 if not movie and not courseMode then return Def.Actor{} end
 if movie then
-	Trace("[BGMovie] 背景動画を暗幕より上に描きます: " .. movie .. (songMode and (" (曲の BGA beat=" .. startBeat .. " 暗さ=" .. dimAlpha .. ")") or ""))
 else
-	Trace("[BGMovie] コース: 曲ごとに背景動画を判定します(暗さ=" .. dimAlpha .. ")")
 end
 do
 	local started = false
@@ -117,7 +114,6 @@ local function LayoutMain(s, layoutSong)
 		s:zoomto(SCREEN_HEIGHT * w / h, SCREEN_HEIGHT)
 		fitted = true
 		fill = true
-		Trace(string.format("[BGMovie] %dx%d なので両端を埋めます", w, h))
 	end
 	if not fitted then s:FullScreen() end
 	-- 曲が始まるまでは止めておく(音と映像の頭をそろえる)。
@@ -165,11 +161,9 @@ local function SetupFill(root)
 			end)
 		end
 		if blurOK then
-			Trace("[BGMovie] 両端は縮小して引き伸ばす方式でぼかします " .. FILL_BLUR_W .. "px")
 		else
 			-- 予備: ずらし重ね
 			if aft then aft:visible(false) end
-			Trace("[BGMovie] 描画先が使えないので、ずらし重ねで埋めます")
 			for i = 1, #FILL_OFFSETS do
 				local c = fillFrame:GetChild("BGFillCopy" .. i)
 				if c and okT and tex then
@@ -219,7 +213,6 @@ return Def.ActorFrame{
 						if ff then ff:visible(false) end
 						local af = self:GetChild("BGBlurAFT")
 						if af then af:visible(false) end
-						Trace("[BGMovie] 動画が終わったので黒にします " .. string.format("%.2f", elapsed) .. " 秒")
 					end
 				end
 				return
@@ -250,12 +243,9 @@ return Def.ActorFrame{
                 end
                 pendingMovie=nil
                 SetupFill(self)
-                Trace("[BGMovie] loaded at start beat " .. tostring(startBeat) .. " " .. tostring(path))
             end
             started = true
 			if ITG_MOVIE_AUDIT then
-				Trace("[MovieCompat] gameplay rate=1 music="..tostring(GAMESTATE:GetSongPosition():GetMusicSeconds())
-					.." beat="..tostring(GAMESTATE:GetSongPosition():GetSongBeat()).." movie="..tostring(movie))
 			end
 			-- 映像を動かし始める(rate が無い環境では最初から流れている = pcall で握る)
 			pcall(function() spr:GetTexture():rate(1) end)
@@ -285,7 +275,6 @@ return Def.ActorFrame{
 		if not t or not spr then
 			active = false
 			ShowLayers(s, false)
-			Trace("[BGMovie] コース: この曲はテーマの動画を使いません " .. tostring(song:GetDisplayFullTitle()))
 			return
 		end
 		local ok, err = pcall(function()
@@ -296,7 +285,6 @@ return Def.ActorFrame{
 			active = false
 			ShowLayers(s, false)
 			PREFSMAN:SetPreference('SongBackgrounds', true)
-			Trace("[BGMovie] コース: 動画を読めませんでした " .. tostring(t.path) .. " " .. tostring(err))
 			return
 		end
 		startBeat = tonumber(t.beat) or 0
@@ -304,7 +292,6 @@ return Def.ActorFrame{
 		active = true
 		ShowLayers(s, true)
 		SetupFill(s)
-		Trace("[BGMovie] コース: 背景動画 " .. tostring(t.path) .. " beat=" .. startBeat .. " 長さ=" .. tostring(endSec))
 	end,
 	Def.Quad{
 		Name = "BGBlack",
@@ -340,7 +327,6 @@ return Def.ActorFrame{
 			s:diffusealpha(1)
 			local ff=s:GetParent():GetChild("BGFill")
 			if ff and fill then ff:diffusealpha(1) end
-			Trace("[MovieFirstFrame] gameplay reveal allowance="..ITG_FIRST_FRAME_DELAY.." movie="..tostring(movie))
 		end,
 		InitCommand=function(s)
             if pendingMovie then s:diffusealpha(0) return end

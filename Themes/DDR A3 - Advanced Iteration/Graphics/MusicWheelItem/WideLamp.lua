@@ -186,7 +186,6 @@ local function TopGradesFromStats(st)
 		end
 		pos = e2 + 1
 	end
-	Trace(string.format("[WideLamp] Stats.xml %d bytes -> %s のクリアランク %d 曲", #raw, want, nsong))
 	c.stats[key] = map
 	return map
 end
@@ -588,7 +587,8 @@ function M.HexLampPos(diffShort, lampName, lampZoom)
 	local z = lampZoom or 1
 	-- Flat 32px octagons fit the 24px panel hole at parent zoom .75.
 	-- Do not apply the glow asset's left/top anchor growth or its historical -1px shift.
-	local solid = M.CanonLamp(lampName) == "Failed" or M.CanonLamp(lampName) == "Risky"
+	local name = M.CanonLamp(lampName)
+	local solid = name=="Failed" or name=="Risky" or name=="Cleared"
 	if solid then
 		return (px - (f.x - 1)) / f.zoom - o[1] * z,
 			(py - (f.y - 1)) / f.zoom - o[2] * z
@@ -626,10 +626,13 @@ function M.GhostFrame(pos, layer, getLamp)
 				if s.lamp ~= lamp then   -- 同じランプなら動きを続ける(やり直さない)
 					s.lamp = lamp
 					local name = M.CanonLamp(lamp)
-					local gpath = M.HEX_GHOST_IMAGE[name] and THEME:GetPathG("", M.HEX_GHOST_IMAGE[name], true) or ""
-					if gpath == "" then gpath = THEME:GetPathG("_shared/grade hex/Cleared", name) end
-					spr:Load(gpath)
-					M.SetGhost(spr, lamp, z, z, true)
+					-- Fast FC loads its own core in SetGhost.
+                    if not M.IsFastFC(name) then
+                        local path = M.HEX_GHOST_IMAGE[name] and THEME:GetPathG("", M.HEX_GHOST_IMAGE[name], true)
+                        if not path or path=="" then path=THEME:GetPathG("_shared/grade hex/Cleared",name) end
+                        spr:Load(path)
+                    end
+                    M.SetGhost(spr, lamp, z, z, true)
 				end
 			end)
 			if not ok then Trace("[WideLamp] ghost Refresh で例外: " .. tostring(err)) end

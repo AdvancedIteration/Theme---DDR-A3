@@ -11,7 +11,7 @@
 -- VERSUS はプレイヤーごとに状態を持つ(FLOATING_STATE[pn])。
 -- VERSUS では FLOATING を選んだプレイヤーだけに適用する。
 
-FLOATING_FLARE_TRACE  = true
+FLOATING_FLARE_TRACE  = false
 FLOATING_FLARE_ENABLE = true   -- false で FLOATING を丸ごと無効(従来どおり)
 
 -- pn -> true(段階 4 のオプション行が書く)
@@ -135,9 +135,6 @@ function FloatingResultLevel(pn)
 	if not st or st.failed then return nil end
 	if FLOATING_FLARE_TRACE and not st.resultTraced then
 		st.resultTraced = true
-		Trace("[Floating] リザルト " .. ToEnumShortString(pn)
-			.. " level=" .. tostring(st.level)
-			.. " currentBar=" .. tostring(IsFloatingPlayer(pn)))
 	end
 	return st.level
 end

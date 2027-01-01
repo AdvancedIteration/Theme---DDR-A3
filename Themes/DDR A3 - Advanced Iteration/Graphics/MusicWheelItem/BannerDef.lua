@@ -4,7 +4,7 @@
 --
 -- 閉じているワイドバー(SectionCollapsed)の下に、フォルダごとのバナーを出す。
 -- **選択するものではなく、ただ表示されているだけ**(2026-09-23 ユーザー指定)。
--- **フォルダを開くと出さない**(同日ユーザー指定)ので SectionExpanded には付けない。
+-- 展開中は SectionExpanded で同じ絵と枠を一緒にフェードアウトする。
 --
 -- 使う側:
 --   Graphics/MusicWheelItem SectionCollapsed NormalPart.lua … 絵を出す
@@ -29,7 +29,10 @@ M.BANNER_TOP   = 2 + 51 * 0.91 / 2     -- バナーの上端の y(eventバーの
 M.BANNER_EXTRA = (105 + 237) * M.EVENT_SCALE - 105    -- 後続の項目を押し下げる量(ホイール単位。1 スロット = 105)
                         -- = バナーの高さ(566 / 4.573 = 124 x 1.8 ≒ 223)+ 隙間
 -- Cursor rests 20% down the banner, matching the reference's upper-side arrows.
-M.BANNER_CURSOR_Y = M.BANNER_TOP + M.BANNER_W * (220 / 1000) * 0.20
+M.EVENT_HEIGHT = M.BANNER_W * (220 / 1000)
+M.BANNER_CURSOR_Y = M.BANNER_TOP + M.EVENT_HEIGHT * 0.20
+-- Only a focused banner grows from the ordinary scale of 1.8 to 2.2.
+M.EVENT_FOCUS_EXTRA = (2.2 - 1.8) * M.EVENT_SCALE * (M.BANNER_TOP + M.EVENT_HEIGHT)
 M.ENABLE       = true   -- false でバナーも押し下げも止める(切り分けの第一手)
 
 -- フォルダ名(Other/SongManager PreferredSongs.txt の --- 行)→ 画像名
@@ -56,6 +59,10 @@ local pathCache = {}
 -- フォルダ名 → 画像のフルパス。無ければ nil(optional で引くので起動は止まらない)。
 function M.PathFor(sectionName)
 	if not M.ENABLE or sectionName == nil then return nil end
+	if CUSTOM_SONG_CATEGORY=="CatEvent" then
+		if EVENT_SORT_ENABLE then return EventBannerPath(sectionName) end
+		return nil
+	end
 	if type(PickupDescription)=="function" and CUSTOM_SONG_CATEGORY=="CatPickup" then
         local name=sectionName=="FIRST STEP" and "pu_firststep" or (sectionName=="NEXT STEP" and "pu_nextstep")
         if name then return THEME:GetPathG("","MusicWheelItem/FolderBanner/"..name..".png") end
@@ -69,16 +76,65 @@ function M.PathFor(sectionName)
 		end)
 		pathCache[key] = (ok and type(p) == "string" and p ~= "") and p or false
 		if pathCache[key] == false then
-			Trace("[FolderBanner] 画像が見つかりません: " .. key)
 		end
 	end
 	return pathCache[key] or nil
 end
 
--- この見出しに(いま)バナーを付けるか。閉じているフォルダで、ソートが DDR SELECTION のとき。
+function M.ZoomFor(sprite)
+	local w, h = sprite:GetWidth(), sprite:GetHeight()
+	local z = (w and w > 0) and (M.BANNER_W / w) or .5
+	if CUSTOM_SONG_CATEGORY == "CatEvent" and h and h > 0 then
+		return math.min(z, M.EVENT_HEIGHT / h)
+	end
+	return z
+end
+
+function M.LoadFor(sprite, sectionName, path)
+	if not path or sprite.loaded == path then return path end
+	if CUSTOM_SONG_CATEGORY ~= "CatEvent" then
+		sprite:Load(path)
+		sprite.loaded = path
+		return path
+	end
+	-- A failed local override can still fall back to the distributed PNG.
+	for i=1,2 do
+		if not path then break end
+		if pcall(function() sprite:Load(path) end) and sprite:GetWidth() > 0 then
+			sprite.loaded = path
+			return path
+		end
+		sprite.loaded = nil
+		path = EventBannerFailed(sectionName, path)
+	end
+	return nil
+end
+
+-- Keep the header, cursor and grid anchored to the same outer rectangle.
+-- The parent animates both layers, including at the start of an opening.
+function M.SetBanner(container, sectionName, path)
+	local art = container:GetChild("Art")
+	local frame = container:GetChild("EventFrame")
+	frame:visible(false)
+	container.bannerPath = M.LoadFor(art, sectionName, path)
+	if not container.bannerPath then return false end
+	local height
+	if CUSTOM_SONG_CATEGORY == "CatEvent" and DDREvents and DDREvents.LayoutBanner then
+		height = DDREvents.LayoutBanner(art, frame, 0, 0, M.BANNER_W, M.EVENT_HEIGHT)
+	else
+		local z = M.ZoomFor(art)
+		art:xy(0,0):zoom(z):visible(true)
+		height = art:GetHeight()*z
+	end
+	if not height then container.bannerPath = nil return false end
+	container.closeCenterY = M.BANNER_TOP + height/2
+	container:xy(0,container.closeCenterY):zoomy(1)
+	return true
+end
+
 function M.WantFor(sectionName)
 	if not M.ENABLE then return false end
-	if not IsSelectionSort() and CUSTOM_SONG_CATEGORY~="CatPickup" then return false end
+	if CUSTOM_SONG_CATEGORY~="CatEvent" and not IsSelectionSort() and CUSTOM_SONG_CATEGORY~="CatPickup" then return false end
 	return M.PathFor(sectionName) ~= nil
 end
 

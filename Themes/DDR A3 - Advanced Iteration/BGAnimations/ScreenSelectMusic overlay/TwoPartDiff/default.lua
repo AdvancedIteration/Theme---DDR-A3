@@ -53,12 +53,9 @@ for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
         and PickupSteps(song,pn) or songSteps
     if #songStepsByPlayer[pn]==0 then allPlayersHaveSteps=false end
     if type(PickupActive)=="function" and PickupActive() then
-        Trace("[Pickup] panel player="..tostring(pn).." rows="..#songStepsByPlayer[pn]
-            .." limit="..tostring(PickupLimit(pn,PickupFolder(song))))
     end
 end
 if #songSteps==0 or not allPlayersHaveSteps then
-    Trace("[DDRStagePolicy] panel-aborted: empty/ineligible Steps")
     return Def.ActorFrame{
         Name="TwoPartDiff",
         InitCommand=function(s) s:queuecommand("RejectSelection") end,
@@ -287,20 +284,20 @@ local function genScrollerFrame(player)
 							local assistUsed = okA and type(modsA) == "string" and (string.find(modsA, "little", 1, true)
 								or string.find(modsA, "nojumps", 1, true) or string.find(modsA, "noholds", 1, true) or string.find(modsA, "dizzyholds", 1, true)) ~= nil
 							if assistUsed and ((type(AssistFCPenalty) ~= "function") or AssistFCPenalty(topscore, steps) == 1) and topscore:GetGrade() ~= 'Grade_Failed' then
-								s:Load(THEME:GetPathG("_shared/grade hex/Cleared","Assist")) lampName = "Assist"
+								lampName = "Assist"
 								s:visible(true)
 							elseif (misses+boos) == 0 and scores[1]:GetScore() > 0 and (marvelous+perfects)>0 then
 								if (greats+perfects) == 0 then
-									s:Load(THEME:GetPathG("_shared/grade hex/Cleared","MarvelousFC")) lampName = "MarvelousFC"
+									lampName = "MarvelousFC"
 									s:stopeffect():diffuse(color("1,1,1,1"))   -- 2026-10-01: 本体は明滅させない(点滅はゴースト層)
 								elseif greats == 0 then
-									s:Load(THEME:GetPathG("_shared/grade hex/Cleared","PerfectFC")) lampName = "PerfectFC"
+									lampName = "PerfectFC"
 									s:stopeffect():diffuse(color("1,1,1,1"))   -- 2026-10-01: 本体は明滅させない(点滅はゴースト層)
 								elseif (misses+boos+goods) == 0 then
-									s:Load(THEME:GetPathG("_shared/grade hex/Cleared","GreatFC")) lampName = "GreatFC"
+									lampName = "GreatFC"
 									s:stopeffect():diffuse(color("1,1,1,1"))   -- 2026-10-01: 本体は明滅させない(点滅はゴースト層)
 								elseif (misses+boos) == 0 then
-									s:Load(THEME:GetPathG("_shared/grade hex/Cleared","GoodFC")) lampName = "GoodFC"
+									lampName = "GoodFC"
 									s:stopeffect():diffuse(color("1,1,1,1"))   -- 2026-10-01: 本体は明滅させない(点滅はゴースト層)
 								end
 								s:visible(true)
@@ -311,19 +308,23 @@ local function genScrollerFrame(player)
 									local okm, mods = pcall(function() return topscore:GetModifiers() end)
 									local battery = okm and type(mods) == "string" and string.find(string.lower(mods), "lives", 1, true) ~= nil
 									if battery then
-										s:Load(THEME:GetPathG("_shared/grade hex/Cleared","Risky")) lampName = "Risky"
+										lampName = "Risky"
 									else
-										s:Load(THEME:GetPathG("_shared/grade hex/Cleared","Cleared")) lampName = "Cleared"
+										lampName = "Cleared"
 									end
 								else
 									s:visible(true)
-									s:Load(THEME:GetPathG("_shared/grade hex/Cleared","Failed")) lampName = "Failed"
+									lampName = "Failed"
 								end
 							end
 						else
 							s:visible(false)
 						end
-						if WideLamp and WideLamp.ApplyBodyFade and s:GetVisible() then WideLamp.ApplyBodyFade(s, lampName) end
+						if lampName and s.loadedLamp ~= lampName then
+                            s:Load(THEME:GetPathG("_shared/grade hex/Cleared",lampName))
+                            s.loadedLamp=lampName
+                        end
+                        if WideLamp and WideLamp.ApplyBodyFade and s:GetVisible() then WideLamp.ApplyBodyFade(s, lampName) end
 						-- ゴースト層へ(親の playcommand は子全員に届く。本体は HexGhost を持たないので無視)
 						if lampName then s:xy(HexPos(diff, lampName)) end
 						local pf = s:GetParent()
@@ -398,7 +399,7 @@ local keyset={0,0}
 -- 切り分け: START_LOCK_ENABLE = false で従来どおり(エンジンが 2 回目の Start で確定)。
 -- ============================================================
 local START_LOCK_ENABLE = true
-local START_LOCK_TRACE  = true
+local START_LOCK_TRACE  = false
 local lockOn = {}   -- [pn] = リダイレクト中か
 
 local function LockTrace(msg)
@@ -620,7 +621,6 @@ local function DiffInputHandler(event)
             optionsOpen = true
             optionsPn = pn
             start_hold_time[pn] = nil
-            Trace(string.format("[TwoPartDiff] open options popup: %s (select)", tostring(pn)))
             MESSAGEMAN:Broadcast("TwoPartOpenOptions")
         end
         return true
@@ -651,7 +651,6 @@ local function DiffInputHandler(event)
                 optionsOpen = true
                 optionsPn = pn
                 start_hold_time[pn] = nil
-                Trace(string.format("[TwoPartDiff] open options popup: %s (wheel hold)", tostring(pn)))
                 MESSAGEMAN:Broadcast("TwoPartOpenOptions")
             end
             return true
@@ -668,8 +667,6 @@ local function DiffInputHandler(event)
             if (isRepress or isHold) and not optionsOpen then
                 optionsOpen = true
                 optionsPn = pn
-                Trace(string.format("[TwoPartDiff] open options popup: %s (%s)",
-                    tostring(pn), isRepress and "repress" or "hold"))
                 MESSAGEMAN:Broadcast("TwoPartOpenOptions")
             end
             return true
@@ -732,7 +729,6 @@ local t = Def.ActorFrame{
         -- PanelReturn stops this actor's tween queue, including WatchOptions.
         -- Resume polling after the visual tween so optionsOpen/input locks clear.
         s:queuecommand("WatchOptions")
-        Trace(string.format("[SelectionOptionsVisual] song-diff-return t=%.3f", GetTimeSinceStart()))
     end,
     Def.Actor{
         InitCommand = function(s) audioPollActor = s end,
@@ -788,7 +784,6 @@ local t = Def.ActorFrame{
 	TwoPartOpenOptionsMessageCommand=function(s)
         s.optionsVisualReturned=false
         SelectionOptionsBlink(s)
-        Trace(string.format("[SelectionOptionsVisual] song-diff-hide t=%.3f", GetTimeSinceStart()))
 		panePressed = {}
 		SetLockAll(false)   -- START_LOCK : 積む画面に入力を渡す
 		-- ポップアップを出す瞬間に OK を消す(2026-09-17 ユーザー指定)
@@ -826,7 +821,6 @@ local t = Def.ActorFrame{
 			keyset[pn] = 0
 			start_hold_time[pn] = nil
 			MESSAGEMAN:Broadcast("ResetOk"..pn)
-			Trace("[TwoPartDiff] options closed -> unlocked " .. tostring(pn))
 		end
 		SetLockAll(true)   -- START_LOCK : 難易度パネルに戻ったので握り直す
 	end,

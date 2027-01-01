@@ -13,6 +13,41 @@ end
 local TRAIL_COMPAT_FLUSH_SEC = 1
 local trailCompatLogged = {}
 local trailCompatPending = { count = 0, trails = 0, last = 0, first = nil }
+
+-- Only the engine owns the warmed data. Never keep Course/Trail userdata
+-- between screens. The path set just prevents repeat work on later credits.
+local warmed = {}
+function ResetCourseWarmup()
+    warmed = {}
+end
+
+function NewCautionCourseWarmup()
+    local courses, index, seriesOnly = nil, 0, nil
+    return function()
+        if not courses then
+            seriesOnly = ReadPrefFromFile("DDRSeriesOnly") == "On"
+            courses = SONGMAN:GetAllCourses(false) or {}
+            return #courses == 0
+        end
+        local start = GetTimeSinceStart()
+        for i = 1, 8 do
+            index = index + 1
+            local course = courses[index]
+            if not course then return true end
+            local path = course:GetCourseDir()
+            if path and path ~= "" and not warmed[path]
+                and course.AllSongsAreFixed and course:AllSongsAreFixed()
+                and DDRIsCourseAvailable(course, seriesOnly) then
+                -- Populate native keys only. CourseFourLevelsBasic changes
+                -- GAMESTATE and must remain on the actual course screen.
+                course:GetAllTrails()
+                warmed[path] = true
+            end
+            if GetTimeSinceStart() - start >= 0.0015 then break end
+        end
+        return index >= #courses
+    end
+end
 function CourseAllTrails(course)
     if not course then return {} end
     local basic = type(CourseFourLevelsBasic) == "function" and CourseFourLevelsBasic(course) or nil
@@ -38,8 +73,6 @@ function CourseAllTrails(course)
         P.last = GetTimeSinceStart()
         P.first = P.first or tostring(course:GetDisplayFullTitle())
     elseif P.count > 0 and GetTimeSinceStart() - P.last >= TRAIL_COMPAT_FLUSH_SEC then
-        Trace("[CourseTrailCompat] cache populated, Trails reacquired courses=" .. P.count
-            .. " trails=" .. P.trails .. " first=" .. P.first)
         P.count, P.trails, P.first = 0, 0, nil
     end
     return trails
@@ -67,7 +100,7 @@ function CourseGroupDisplayName(group)
 	local lang = type(ThemeLangIni) == "function" and ThemeLangIni() or "ja"
 	if group == "" then return ThemeLStr("CourseSelection", "OtherGroup") end
 	if IsDanGroup(group) then
-		local label = lang == "ja" and "段位認定" or (lang == "ko" and "단위인정" or "DAN COURSE")
+		local label = lang == "ja" and "段位認定" or (lang == "ko" and "단위인정" or "Dan(Class)")
 		if group:lower() == "dan" then return label end
 		group = group:sub(7)
 		if VersionSortNumber(group) then group = DDRGroupLabel(group) end

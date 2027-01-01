@@ -13,7 +13,7 @@
 --
 -- IMPORTANT: 無いパスを Load すると起動を止めるダイアログになる。パスの存在確認は
 --   Scripts/07 Galaxy.lua の ResultConditionBackgroundPath が FILEMAN で行っている。
-local BG_TRACE = true
+local BG_TRACE = false
 
 local screenName = Var "LoadingScreen"
 

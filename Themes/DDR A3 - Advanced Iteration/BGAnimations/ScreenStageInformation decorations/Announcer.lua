@@ -120,11 +120,9 @@ local function PlayAnnouncerLate(name)
 		end
 	end
 	if #pick == 0 then
-		Trace("[DDRSelection] アナウンスの音が無い(無音でよい): " .. dir)
 		return false
 	end
 	local path = pick[math.random(#pick)]
-	Trace("[DDRSelection] ステージ名の発声(遅延) " .. path)
 	SOUND:PlayOnce(path)
 	return true
 end
@@ -137,11 +135,9 @@ function DDRSelectionPlayStageAnnounce()
 	if a.noAnnounce then
 		local cur = ""
 		pcall(function() cur = ANNOUNCER:GetCurrentAnnouncer() or "" end)
-		Trace("[DDRSelection] ステージ名は発声しない版(そのときのアナウンサー=" .. tostring(cur) .. ")")
 		return
 	end
 	if a.voice then
-		Trace("[DDRSelection] ステージ名の発声は版の音声 " .. a.voice)
 		SOUND:PlayOnce(a.voice)
 		return
 	end
@@ -158,16 +154,13 @@ end
 -- ゲストだけの HOW TO PLAY: ステージ名も効果音も鳴らさない(2026-09-30)。この画面は CAUTION の間に
 -- 事前準備され、このファイルは読み込まれた瞬間に鳴らすので、CAUTION 中に「1st STAGE」が鳴っていた
 if type(GuestHowToPlayArmed) == "function" and GuestHowToPlayArmed() then
-	Trace("[GuestHowToPlay] ステージ名の発声を止めました(ENJOY)")
 	return Def.ActorFrame{}
 end
 -- ---- 従来どおり(読み込まれた瞬間に鳴らす)。ここは変えない ----
 if noAnnounce then
-	Trace("[DDRSelection] ステージ名は発声しない版")
 	return Def.ActorFrame{}
 end
 if skinVoice then
-	Trace("[DDRSelection] ステージ名の発声は版の音声 " .. skinVoice)
 	SOUND:PlayOnce(skinVoice)
 	return Def.ActorFrame{}
 end
@@ -177,7 +170,6 @@ if not skinActive then SOUND:PlayAnnouncer("stage sound X") end
 if not GAMESTATE:IsCourseMode() and type(IsLCYLSong) == "function" then
 	local ok4, lcyl = pcall(IsLCYLSong, GAMESTATE:GetCurrentSong())
 	if ok4 and lcyl then
-		Trace("[LCYL] ステージ番号の発声を止めました(ENJOY)")
 		return Def.ActorFrame{}
 	end
 end

@@ -1,6 +1,14 @@
 -- BPM メーター(4 コマ)の既定 BPM。Trail から取れないとき(秘匿コース等)に使う。
 local METER_BPM_DEFAULT = 150
 
+-- Four-level courses can emit many temporary course/trail notifications
+-- while a folder opens. Read the final selection once per actor.
+local function QueueInfo(s)
+    if s.courseInfoPending then return end
+    s.courseInfoPending = true
+    s:queuecommand("Set")
+end
+
 return Def.ActorFrame{
 	InitCommand=cmd(xy,_screen.cx,_screen.cy-274);
 	CurrentSongChangedMessageCommand=function(s) s:queuecommand("Set") end,
@@ -11,11 +19,12 @@ return Def.ActorFrame{
 		};
 		LoadFont("_swis721 blk bt 28px")..{
             Name = "CourseTitle",
-            OnCommand=function(s) s:queuecommand("Set") end,
-            CurrentCourseChangedMessageCommand=function(s) s:queuecommand("Set") end,
-            ChangedLanguageDisplayMessageCommand=function(s) s:queuecommand("Set") end,
+            OnCommand=function(s) QueueInfo(s) end,
+            CurrentCourseChangedMessageCommand=function(s) QueueInfo(s) end,
+            ChangedLanguageDisplayMessageCommand=function(s) QueueInfo(s) end,
 			InitCommand=cmd(xy,-235,-1;zoom,0.8;halign,0;maxwidth,560;diffuse,color("White"));
-			SetCommand=function(s) 
+			SetCommand=function(s)
+                s.courseInfoPending = nil
 				local course = GAMESTATE:GetCurrentCourse()
                 s:settext(course and CourseDisplayName(course) or "")
 			end,
@@ -35,6 +44,7 @@ return Def.ActorFrame{
 			InitCommand=function(s) s:xy(58,16):effectclock("timer"):SetAllStateDelays(60 / METER_BPM_DEFAULT):play() end,
 			OnCommand=function(s) s:playcommand("Set") end,
 			SetCommand=function(s)
+                s.courseInfoPending = nil
 				local bpm = METER_BPM_DEFAULT
 				pcall(function()
 					local trail = GAMESTATE:GetCurrentTrail(GAMESTATE:GetMasterPlayerNumber())
@@ -46,18 +56,19 @@ return Def.ActorFrame{
 				end)
 				s:SetAllStateDelays(60 / bpm):play()
 			end,
-			CurrentCourseChangedMessageCommand=function(s) s:queuecommand("Set") end,
+			CurrentCourseChangedMessageCommand=function(s) QueueInfo(s) end,
 			CurrentTrailP1ChangedMessageCommand=function(s)
-				if GAMESTATE:GetMasterPlayerNumber() == PLAYER_1 then s:queuecommand("Set") end
+				if GAMESTATE:GetMasterPlayerNumber() == PLAYER_1 then QueueInfo(s) end
 			end,
 			CurrentTrailP2ChangedMessageCommand=function(s)
-				if GAMESTATE:GetMasterPlayerNumber() == PLAYER_2 then s:queuecommand("Set") end
+				if GAMESTATE:GetMasterPlayerNumber() == PLAYER_2 then QueueInfo(s) end
 			end,
 		};
 		Def.BitmapText{
 			Font="Bpm";
 			InitCommand=cmd(zoom,1.4;xy,148,1);
 			SetCommand = function(self)
+                self.courseInfoPending = nil
 				local curTrail = GAMESTATE:GetCurrentTrail(GAMESTATE:GetMasterPlayerNumber())
 				if not curTrail or #curTrail:GetTrailEntries() == 0 then self:settext(""); return end
 				if curTrail:IsSecret() then
@@ -74,8 +85,8 @@ return Def.ActorFrame{
 					self:horizalign(right):vertalign(top)
 				end
 			end,
-			CurrentCourseChangedMessageCommand = function(s) s:queuecommand("Set") end,
-			ChangedLanguageDisplayMessageCommand = function(s) s:queuecommand("Set") end,
+			CurrentCourseChangedMessageCommand = function(s) QueueInfo(s) end,
+			ChangedLanguageDisplayMessageCommand = function(s) QueueInfo(s) end,
 		};
 	};
 };

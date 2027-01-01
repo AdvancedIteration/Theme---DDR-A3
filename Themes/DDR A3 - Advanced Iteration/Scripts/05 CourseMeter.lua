@@ -21,7 +21,6 @@ function CourseContentsDisplayMeter(params)
 		or type(LevelConvertMeter) ~= "function" then return params.Meter end
 	local ok, meter = pcall(LevelConvertMeter, params.Steps, params.Song)
 	if ok and type(meter) == "number" then return meter end
-	Trace("[CourseMeter] contents fallback: " .. tostring(meter))
 	return params.Meter
 end
 
@@ -43,7 +42,6 @@ function CourseTrailMaxMeter(trail)
 
 	if not ok then
 		-- 想定外の API 差異はログに残す(黙って旧表示に戻ると気付けないため)
-		Trace("[CourseMeter] fallback: " .. tostring(err))
 	end
 
 	if best > 0 then return best end

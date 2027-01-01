@@ -85,11 +85,13 @@ return Def.ActorFrame{
 					s:xy(58,16)
 					-- UpdateFunctionはActorFrame専用。Sprite自身には登録できない。
 					s:SetUpdateFunction(function(frame)
-						local actor = frame:GetChild("Meter")
+						local actor = frame.meterChild or frame:GetChild("Meter")
+						frame.meterChild = actor
 						if not actor then return end
 						if not LEVEL_SORT_ACTIVE then
 							if actor.previewControlled then
 								actor.previewControlled = false
+								actor.previewState = nil
 								actor.previewClock = nil
 								actor:effectclock("beatnooffset"):play()
 							end
@@ -100,7 +102,7 @@ return Def.ActorFrame{
 						local song = GAMESTATE:GetCurrentSong()
 						if not clock or not song or song:GetSongDir() ~= clock.songDir then
 							actor.previewClock = nil
-							actor:setstate(0)
+							if actor.previewState ~= 0 then actor:setstate(0) actor.previewState=0 end
 							return
 						end
 						if actor.previewClock ~= clock then
@@ -127,7 +129,8 @@ return Def.ActorFrame{
 						-- ループ境界でも速度／位相をリセットしない。
 						local elapsed = math.max(0, GetTimeSinceStart() - clock.startedAt)
 						local beat = elapsed * actor.previewBpm / 60
-						actor:setstate(math.floor(beat) % math.max(1, actor:GetNumStates()))
+						local state=math.floor(beat) % math.max(1, actor:GetNumStates())
+						if actor.previewState ~= state then actor:setstate(state) actor.previewState=state end
 					end)
 				end,
 				OffCommand=function(s) s:SetUpdateFunction(nil) end,

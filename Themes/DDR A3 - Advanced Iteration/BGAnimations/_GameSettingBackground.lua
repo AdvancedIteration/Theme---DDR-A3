@@ -9,7 +9,6 @@ return Def.ActorFrame{
 			if FILEMAN:DoesFileExist(path) then
 				s:Load(path):FullScreen()
 			else
-				Trace("[GameSettingBG] 動画が見つかりません " .. path)
 				s:visible(false)
 			end
 		end,

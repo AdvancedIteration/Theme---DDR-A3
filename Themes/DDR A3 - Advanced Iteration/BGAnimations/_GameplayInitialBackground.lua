@@ -10,7 +10,6 @@ local function Refresh(root)
 	-- underlayは本体の背景暗幕より上なので、背景の明るさをここで反映する。
 	local brightness = PREFSMAN:GetPreference("BGBrightness")
 	root:GetChild("InitialDim"):diffusealpha(1 - math.max(0, math.min(1, brightness)))
-	Trace("[InitialBG] " .. plan.path .. " → beat=" .. tostring(plan.beat))
 end
 
 return Def.ActorFrame{

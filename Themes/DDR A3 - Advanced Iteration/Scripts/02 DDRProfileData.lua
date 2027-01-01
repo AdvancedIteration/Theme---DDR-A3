@@ -300,9 +300,7 @@ function EnforceNoNativeExtraStage()
 		PREFSMAN:SetPreference("AllowExtraStage", false)
 		-- 次回以降の起動でも OFF で始まるようファイルへ落とす。
 		pcall(function() PREFSMAN:SavePreferences() end)
-		Trace("[ExtraStage] AllowExtraStage was ON -> forced OFF")
 	else
-		Trace("[ExtraStage] AllowExtraStage=OFF (ok)")
 	end
 end
 
@@ -413,7 +411,6 @@ end
 -- なので、コース全体を通しての監視になる(段位の合格判定と同じ粒度)。
 function ResetAutoplayWatch()
 	AUTOPLAY_WATCH = {}
-	Trace("[Autoplay] watch reset")
 end
 
 -- 判定が発生した瞬間だけ確認する。曲開始前の切替や、得点ステップに
@@ -423,8 +420,6 @@ function MarkAutoplayAtJudgment(pn)
 	local controller = ControllerOf(pn)
 	if controller and controller ~= 'PlayerController_Human' then
 		AUTOPLAY_WATCH[pn] = controller
-		Trace(string.format("[Autoplay] %s: 判定時に %s を検出。このプレーは記録しません",
-			tostring(ToEnumShortString(pn)), tostring(controller)))
 	end
 end
 
@@ -533,8 +528,6 @@ function LoadFlareClearsByProfileID(profileID)
 	local fromOld = (type(old) == "table") and old.FlareClears or nil
 	if type(fromOld) == "table" and next(fromOld) ~= nil then
 		if SaveFlareClearsByProfileID(profileID, fromOld) then
-			Trace("[FlareClear] " .. tostring(profileID)
-				.. ": DDRProfileData.lua から " .. FLARE_CLEARS_FILE .. " へ移行しました")
 		else
 			Trace("[FlareClear] " .. tostring(profileID) .. ": 移行の書き込みに失敗しました")
 		end
@@ -578,17 +571,14 @@ end
 function SaveFlareClearRecord(pn, songDir, difficulty, newLevel)
 	if not songDir or not difficulty or not newLevel then return end
 	if WasAutoplayUsed(pn) then
-		Trace("[FlareClear] Autoplay を使ったため記録しません")
 		return
 	end
 	if not IsFlareRecordEnabled(pn) then
-		Trace("[FlareClear] 記録が OFF のため記録しません")
 		return
 	end
 
 	local id = ProfileIDForPlayer(pn)
 	if not id then
-		Trace("[FlareClear] プロファイル ID が取れないため記録しません")
 		return
 	end
 

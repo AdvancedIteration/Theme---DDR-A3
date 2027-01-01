@@ -39,7 +39,6 @@ local CONFIG = {
 -- loadfile はエラーを投げず nil とメッセージを返すため、
 -- そのまま呼ぶと「何も起きない空画面」になって原因が分からなくなる。
 local path = THEME:GetPathB("", "_CourseWheel")
-Trace("[DanSelect] module path = " .. tostring(path))
 
 local chunk, err = loadfile(path)
 if not chunk then
@@ -53,7 +52,6 @@ if not ok then
 	return Def.ActorFrame{}
 end
 if type(result) ~= "table" then
-	Trace("[DanSelect] module returned " .. type(result) .. " (expected table)")
 	return Def.ActorFrame{}
 end
 

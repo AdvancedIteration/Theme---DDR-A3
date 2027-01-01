@@ -8,7 +8,7 @@ local FILTER_OUT_SEC     = 0.25          -- 消える時間(赤いレーンも�
 local FILTER_MEASURE_AT  = 0.5           -- 曲が変わってから譜面を測るまで(コースは曲ごとに測り直す)
 local FILTER_RETRY       = 0.1           -- 測れなかったときの再試行の間隔
 local FILTER_RETRY_MAX   = 50
-local FILTER_TRACE       = true
+local FILTER_TRACE       = false
 -- 判定対象のノーツ(FullCombo/default.lua の FC_JUDGED_NOTES と同じ)
 local JUDGED = {
 	["TapNoteType_Tap"] = true, ["TapNoteType_Lift"] = true, ["TapNoteType_Mine"] = true,
@@ -64,7 +64,7 @@ elseif ScreenFilter == "Darkest"	then Darkness = 0.95
 else 									 Darkness = 0.65					
 end
 
-if GAMESTATE:IsDemonstration()  then Darkness = 0.65 end
+if GAMESTATE:IsDemonstration() or GuestHowToPlayArmed() then Darkness = LessonFilterAlpha() end
 
 return Def.ActorFrame {
 	-- IMPORTANT: ここは以前 diffusealpha(GuideLines() and Darkness or 0) だった。
@@ -79,7 +79,21 @@ return Def.ActorFrame {
 	-- フィルターは曲が始まってから CurrentSongChanged で Darkness まで上がる作りなので、
 	-- 「曲頭から暗い」より「曲と一緒に出る」を意図として採る。
 	InitCommand=function(s) s:xy(Position,_screen.cy):diffusealpha(0) end,
-	CurrentSongChangedMessageCommand=function(s) s:sleep(BeginReadyDelay()+SongMeasureSec()):diffusealpha(Darkness) end,
+	CurrentSongChangedMessageCommand=function(s)
+		if IsLessonByDJ() then
+			s:stoptweening():diffusealpha(0)
+			s:SetUpdateFunction(function(self)
+				if LessonFieldReady(LessonClock()) then
+					self:diffusealpha(Darkness):SetUpdateFunction(nil)
+				end
+			end)
+		else
+			s:sleep(BeginReadyDelay()+SongMeasureSec()):diffusealpha(Darkness)
+		end
+	end,
+	SongDanceIntroMessageCommand=function(s, intro)
+		s:stoptweening():sleep(intro.go):diffusealpha(Darkness)
+	end,
 	ChangeCourseSongInMessageCommand=function(s) s:playcommand('FilterOff') end,
 	OffCommand=function(s) 
 		if (GAMESTATE:GetSongBeat() >= GAMESTATE:GetCurrentSong():GetLastBeat()) then 

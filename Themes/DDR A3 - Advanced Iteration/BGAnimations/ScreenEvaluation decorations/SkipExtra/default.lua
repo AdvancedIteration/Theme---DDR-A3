@@ -80,7 +80,6 @@ return Def.ActorFrame{
 		s:stoptweening()
 		s:playcommand("ShowLabel")
 		HOLD_T0 = GetTimeSinceStart()
-		Trace("[ExtraSkip] hold start t=" .. string.format("%.2f", HOLD_T0))
 		local wait = HOLD_SECONDS
 		if PREFSMAN:GetPreference("MenuTimer") then
 			local timer = SCREENMAN:GetTopScreen():GetChild("Timer")
@@ -120,7 +119,6 @@ return Def.ActorFrame{
 						-- 進出処理で 0 にリセット済みなので、加算するだけで元に戻る。
 						UpdatePlayerStarCount(pn, keep, false)
 					end
-					Trace("[ExtraSkip] restore stars " .. ToEnumShortString(pn) .. "=" .. tostring(keep))
 				end
 			end
 		end
@@ -138,7 +136,6 @@ return Def.ActorFrame{
 
 		s:playcommand("Confirmed")
 
-		Trace(string.format("[ExtraSkip] skipped -> %s 押してから %.2f 秒 t=%.2f", NEXT_SCREEN, GetTimeSinceStart() - (HOLD_T0 or 0), GetTimeSinceStart()))
 		SCREENMAN:GetTopScreen():SetNextScreenName(NEXT_SCREEN)
 			:StartTransitioningScreen("SM_GoToNextScreen")
 	end,

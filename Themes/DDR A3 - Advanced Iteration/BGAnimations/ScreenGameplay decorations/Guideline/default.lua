@@ -34,7 +34,7 @@ local BEATS_AHEAD      = 64     -- 今の拍より何拍先まで描くか(x0.25
 -- decorations の子は画面の子として Player と一緒に並び替えられる(2026-10-01 実機: 1 にしたら矢印・判定より上に出た)。
 -- 0 なら Player(0、後から足される)より下、先に足されたフィルター・DANGER 表示(0)より上になる。
 local DRAW_ORDER       = 0
-local TRACE            = true   -- [Guideline] のログ(1 プレイ数行)
+local TRACE            = false   -- [Guideline] のログ(1 プレイ数行)
 
 local function Metric(group, name, def)
 	local ok, v = pcall(function() return THEME:GetMetric(group, name) end)
@@ -54,6 +54,7 @@ local BAR_FRAME_W = 16
 local MODE = {}       -- pn -> "Off" / "Center" / "Border"(1 プレイ 1 回決める)
 
 local function ModeFor(pn)
+	if GAMESTATE:IsDemonstration() or GuestHowToPlayArmed() then return GuideLineCommonMode() end
 	if type(GuidelineModeReadPref) == "function" then
 		local ok, m = pcall(GuidelineModeReadPref, pn)
 		if ok and type(m) == "string" then return m end
@@ -86,15 +87,11 @@ local function ApplyFor(pn)
 			if TRACE then Trace("[Guideline] native engine: Theme draws CENTER/BORDER pn=" .. ToEnumShortString(pn)) end
 			return true
 		end
-		Trace("[Guideline] set_beat_bars が見つかりません pn=" .. ToEnumShortString(pn))
 		return true   -- これ以上待っても変わらない
 	end
 	local want = (MODE[pn] == "Center") and not CENTER_SELF_DRAW
 	local ok, err = pcall(function() fn(nf, want) end)
 	if TRACE then
-		Trace(string.format("[Guideline] pn=%s mode=%s engine=%s ok=%s%s",
-			ToEnumShortString(pn), tostring(MODE[pn]), tostring(want), tostring(ok),
-			ok and "" or (" err=" .. tostring(err))))
 	end
 	return true
 end
@@ -139,9 +136,6 @@ local function BorderFrame(pn)
 				end
 			end
 			if TRACE then
-				Trace(string.format("[Guideline] 自前の線 pn=%s offset=%s width=%.1f alpha=%s/%s",
-					ToEnumShortString(pn), tostring(SelfDrawOffset(pn)), width,
-					tostring(ALPHA_MEASURE), tostring(ALPHA_BEAT)))
 			end
 			local failed = false
 			local playerName = "Player" .. ToEnumShortString(pn)
@@ -188,7 +182,6 @@ local function BorderFrame(pn)
 				if not ok then
 					failed = true
 					frame:visible(false)
-					Trace("[Guideline] 自前の線を止めました pn=" .. ToEnumShortString(pn) .. " err=" .. tostring(err))
 				end
 			end)
 		end,
@@ -221,6 +214,11 @@ local t = Def.ActorFrame{
 		self:playcommand("ApplyGuide")
 	end,
 	ApplyGuideCommand = function(self)
+		-- Don't spend NoteField's setup retry budget on the lesson intro.
+		if IsLessonByDJ() and not LessonFieldReady(LessonClock()) then
+			self:sleep(.02):queuecommand("ApplyGuide")
+			return
+		end
 		local done = true
 		for _, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
 			if not ApplyFor(pn) then done = false end
@@ -237,7 +235,6 @@ local t = Def.ActorFrame{
 			if self.waited < RETRY_SECONDS then
 				self:sleep(RETRY_INTERVAL):queuecommand("ApplyGuide")
 			else
-				Trace("[Guideline] NoteField が取得できませんでした(打ち切り)")
 			end
 		end
 	end,

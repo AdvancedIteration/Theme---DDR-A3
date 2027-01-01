@@ -29,7 +29,6 @@ function DDRPayJoin(pn)
     local ok = pcall(function() GAMESTATE:JoinPlayer(pn) end)
     local after = GAMESTATE:GetCoins()
     if after ~= before and not changeCoins(before-after) then
-        Trace("[ArcadePay] provisional join could not reconcile coins")
         return false
     end
     return ok and GAMESTATE:IsSideJoined(pn)
@@ -113,7 +112,6 @@ function DDRPayEntry()
                 })
                 -- Use the same covered wait as card/HOME entry, including audio tail.
                 MESSAGEMAN:Broadcast("CardGoLogin")
-                Trace("[ArcadePay] title Start: closing door from "..name)
                 return true
             end
             layer:AddInputCallback(callback)
@@ -385,7 +383,6 @@ function DDRPayStylePanel()
             end
         end
         settled,authorized=true,true
-        Trace("[ArcadePay] settled style="..selectedStyle.." coins="..coinCost.." virtual="..pointCost.." players="..#slots)
         return true
     end
     local function render(root)
@@ -496,7 +493,6 @@ function DDRPayStylePanel()
         selectedStyle=nil
         sound("_Screen Cancel.ogg")
         sound("_swoosh out.ogg")
-        Trace("[ArcadePay] cancellation closing all panels")
         for _,s in ipairs(slots) do beginClose(root,s,FADE_SECONDS) end
     end
     local pendingWithdrawal
@@ -543,7 +539,6 @@ function DDRPayStylePanel()
             if survivor.cursor~=4 then survivor.active=true end
         end
         render(root)
-        Trace("[ArcadePay] remaining player continues as SINGLE")
     end
     local function withdraw(root,slot,manual)
         if settled or leaving then return end
@@ -585,7 +580,6 @@ function DDRPayStylePanel()
         root:stoptweening():diffusealpha(1):visible(true)
         render(root)
         sound("_swoosh in.ogg")
-        Trace("[ArcadePay] reference panels opened style="..style.." players="..#slots)
     end
     local function owningStyle(actor)
         local parent=actor
@@ -687,7 +681,6 @@ function DDRPayStylePanel()
                             local price=costs(style)
                             if not price or GAMESTATE:GetCoins()<price then
                                 sound('CursorError.ogg',nil,event.PlayerNumber or GAMESTATE:GetMasterPlayerNumber())
-                                Trace('[ArcadePay] guest credit declined style='..style)
                                 return true
                             end
                             selectedStyle=style;slots={}
@@ -698,7 +691,6 @@ function DDRPayStylePanel()
                             if not ok then
                                 selectedStyle=nil;slots={}
                                 sound('CursorError.ogg',nil,event.PlayerNumber or GAMESTATE:GetMasterPlayerNumber())
-                                Trace('[ArcadePay] guest credit declined '..tostring(reason))
                                 return true
                             end
                             DDRAdditionalLogin.LockPayment()
@@ -767,7 +759,6 @@ function DDRPayStylePanel()
                             connecting:playcommand("ConnectPlay"):sleep(0.25):queuecommand("PayReceiptConnectClose")
                             panel:stoptweening():accelerate(0.15):zoomy(0):queuecommand("PayReceiptOpen")
                         end
-                        Trace("[ArcadePay] reserved "..slot.name.." choice="..slot.cursor)
                     end
                     render(self)
                     return true
@@ -779,7 +770,6 @@ function DDRPayStylePanel()
             end
             binding={screen=screen,handle=handle}
             DDR_PAY_STYLE_INPUT=binding
-            Trace("[ArcadePay] style input bound players="..GAMESTATE:GetNumSidesJoined().." master="..tostring(GAMESTATE:GetMasterPlayerNumber()))
         end,
         ArcadePayInputNeededMessageCommand=function(self,param)
             if inputClosed or not param or owningStyle(self)~=param.Screen then return end
@@ -788,7 +778,6 @@ function DDRPayStylePanel()
             timer=screen:GetChild("Timer")
             binding.screen=screen
             DDR_PAY_STYLE_INPUT=binding
-            Trace("[ArcadePay] style input rebound players="..GAMESTATE:GetNumSidesJoined())
         end,
         FinishWithdrawalCommand=finishWithdrawal,
         ReturnTitleCommand=function(self)
@@ -797,7 +786,6 @@ function DDRPayStylePanel()
                 local ok,zoom=pcall(function() return self:GetChild(slot.name):GetZoomY() end)
                 if ok and type(zoom)=="number" and math.abs(zoom)>0.0001 then return end
             end
-            Trace("[ArcadePay] all panels closed; returning to title")
             if SCREENMAN:GetTopScreen()==screen and not settled then
                 paymentPanelActive=false
                 SCREENMAN:SetNewScreen(type(Branch.TitleMenu)=="function" and Branch.TitleMenu() or "ScreenTitleJoin")
@@ -880,7 +868,6 @@ function DDRPayStylePanel()
                         a:zoomy(0):visible(false)
                         slot.closing,slot.closed=false,true
                         slot.closedFrame=updateSerial
-                        Trace("[ArcadePay] frame fully closed "..slot.name)
                     end
                 end
             end,

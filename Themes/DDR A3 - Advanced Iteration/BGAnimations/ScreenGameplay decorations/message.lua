@@ -130,16 +130,21 @@ return Def.ActorFrame {
 		-- IMPORTANT: 訪問ごとのリセットは InitCommand(BGAnimation の定義は使い回される)
 		InitCommand=function(s) s:Center() end,
 		CurrentSongChangedMessageCommand=function(s)
+			s.danceIntro = nil
 			s:finishtweening():diffusealpha(0):sleep(MsgReadyDelay()):diffusealpha(1):queuecommand('Ready')
 		end,
-		ReadyCommand=function(s) s:sleep(MsgMeasureSec()):queuecommand('GoIn') end,
-		GoInCommand=function(s) s:sleep(MsgMeasureSec()):queuecommand('GoOut') end,
+		SongDanceIntroMessageCommand=function(s, intro)
+			s.danceIntro = intro
+			s:stoptweening():diffusealpha(1):queuecommand('Ready')
+		end,
+		ReadyCommand=function(s) s:sleep(s.danceIntro and s.danceIntro.go or MsgMeasureSec()):queuecommand('GoIn') end,
+		GoInCommand=function(s) s:sleep(s.danceIntro and s.danceIntro.hold or MsgMeasureSec()):queuecommand('GoOut') end,
 	
 		SkinGroup(),
 		Def.ActorFrame {
 			Condition=not SKIN_MSG_ON,
 			CurrentSongChangedMessageCommand=function(s) s:SetUpdateRate(1) end,
-			ReadyCommand=function(s) s:SetUpdateRate(2/MsgMeasureSec()) end,
+			ReadyCommand=function(s) s:SetUpdateRate(s:GetParent().danceIntro and 1 or 2/MsgMeasureSec()) end,
 			--Ready
 			Def.ActorFrame {
 				CurrentSongChangedMessageCommand=function(s) ResetGroup(s) end,

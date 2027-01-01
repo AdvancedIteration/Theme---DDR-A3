@@ -72,7 +72,6 @@ do
 		pcall(function() p = THEME:GetPathB("ScreenGameplay", "overlay/FullCombo/DDRSelection/" .. skin .. "/FCM.png", true) end)
 		if p ~= "" then
 			FC_TEXT = { dir = "overlay/FullCombo/DDRSelection/" .. skin .. "/", zoom = FC_REF_INK_W / def.inkW * def.scale * FC_SELECTION_SCALE, rot = def.rot or 0 }
-			Trace("[DDRSelection] フルコンボ文字 skin=" .. skin .. " zoom=" .. string.format("%.3f", FC_TEXT.zoom))
 		end
 	end
 end

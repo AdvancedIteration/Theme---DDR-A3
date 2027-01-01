@@ -52,8 +52,8 @@ local CLASS_SWAP_SEC   = 0.25              -- クロスフェードの秒数
 local TOTAL_Y        = 425
 local TOTAL_MAXW     = 340
 
-local FONT         = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px"
-local FONT_THIN    = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_notosans medium 20px"
+local FONT         = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px"
+local FONT_THIN    = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_notosans medium 20px"
 local TITLE_ZOOM   = 24 / 21
 local TEXT_ZOOM    = 15 / 21
 local DATE_ZOOM    = 15 / 17
@@ -68,7 +68,6 @@ do
 	local chunk = loadfile(THEME:GetPathB("", "_LeagueText"))
 	local ok, m = pcall(chunk)
 	if not ok or type(m) ~= "table" then
-		Trace("[LeagueResult] _LeagueText を読めません: " .. tostring(m))
 		m = { LP = "jp_", TXT = {}, PeriodStr = function() return "" end }
 	end
 	TXT, LP, PeriodStr = m.TXT, m.LP, m.PeriodStr
@@ -99,7 +98,6 @@ local function LY(y) return y - FRAME_H / 2 end
 local function Img(file)
 	local p = THEME:GetPathG("", file, true)
 	if p and p ~= "" then return p end
-	Trace("[LeagueResult] 画像が見つかりません: " .. file)
 	return nil
 end
 
@@ -128,11 +126,10 @@ local t = Def.ActorFrame{
 	LeagueShowCommand=function(s, params)
 		local id = params and params.id
 		if type(LeagueResultData) ~= "function" then
-			Trace("[LeagueResult] LeagueResultData が無い(Scripts が古い)") return
+ return
 		end
 		local ok, d = pcall(LeagueResultData, id)
 		if not ok or type(d) ~= "table" then
-			Trace("[LeagueResult] 出す結果がありません ok=" .. tostring(ok) .. " d=" .. tostring(d))
 			return
 		end
 		if type(LeagueResultConsume) == "function" then pcall(LeagueResultConsume, id) end
@@ -220,7 +217,6 @@ t[#t+1] = Def.Sprite{
 		if not pre then s:visible(false) return end
 		local path = THEME:GetPathG("", PROF .. pre .. "icon.png", true)
 		if not path or path == "" then
-			Trace("[LeagueResult] アイコンが見つかりません: " .. PROF .. pre .. "icon.png")
 			s:visible(false) return
 		end
 		s:Load(path)
@@ -240,11 +236,16 @@ t[#t+1] = Def.Sprite{
 	InitCommand=function(s) s:xy(0, LY(RANK_Y)):visible(false) end,
 	LeagueFillCommand=function(s, p)
 		local file = RANK_IMAGE[tostring(p.d.outcome)] or RANK_IMAGE.stay
+		-- Keep Japanese originals; localized result sprites share their 520x240 canvas.
+		local localized = (LP == "en_" or LP == "kor_") and (LP .. file) or nil
+		if localized then
+			local candidate = THEME:GetPathG("", G .. localized, true)
+			if candidate and candidate ~= "" then file = localized end
+		end
 		-- IMPORTANT: `GoldenLeague/rank` は前方一致で曖昧(rankup / rankstay / rankdown)。
 		--   **必ずフルネームで引く**。
 		local path = THEME:GetPathG("", G .. file, true)
 		if not path or path == "" then
-			Trace("[LeagueResult] 画像が見つかりません: " .. G .. file)
 			s:visible(false) return
 		end
 		s:Load(path)
@@ -290,7 +291,6 @@ local function ClassPlate(name, which)
 			if not file then s:visible(false) return end
 			local path = THEME:GetPathG("", PROF .. file, true)
 			if not path or path == "" then
-				Trace("[LeagueResult] クラス名が見つかりません: " .. PROF .. file)
 				s:visible(false) return
 			end
 			s:Load(path)

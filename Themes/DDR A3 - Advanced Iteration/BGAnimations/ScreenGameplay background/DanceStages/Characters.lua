@@ -64,9 +64,9 @@ local function CharaAnimRate(self)
 	self:SetUpdateRate(spdRate)
 end
 
+local extra = ...
 local t = Def.ActorFrame{}
 local motions=DDRCharacterMotions
-local function log(message) Trace("[CharacterMotion] "..message) end
 local function info(name,key)
     if not motions.Name(name) then return nil end
     local ok,value=pcall(Config.Load,key,"/Characters/"..name.."/character.ini")
@@ -106,29 +106,48 @@ for _,name in ipairs(requested) do
     local gender=info(name,"Genre");local size=tonumber(info(name,"Size"))
     if modelExists(name) and motions.Materials("/Characters/"..name.."/model.txt") and (gender=="F" or gender=="M" or gender=="R") and size and size==size and size>0 and size<math.huge then
         Listed[#Listed+1]=name;Gender[#Gender+1]=gender;Size[#Size+1]=size
-    else log("hidden invalid character="..tostring(name)) end
+    end
 end
-if #Listed==0 then log("no usable characters; continuing without characters");return t end
+if #Listed==0 then return t end
 
 -- A distribution's selector may request a motion missing from an incomplete
 -- install. Its Lua runs protected; native Models are built only after resolution.
 Motion,MotionsLenght="",{}
+-- SongDance uses song seconds directly. It needs the validated cast but no
+-- stock routine, random start position, or second BPM / freeze controller.
+if type(extra)=="table" and extra.dedicated then
+    local cast={}
+    for i,name in ipairs(Listed) do
+        cast[i]={name=name,gender=Gender[i],size=Size[i]}
+    end
+    local ok,rig,label=pcall(extra.build,cast)
+    if ok and rig and type(extra.pair)=="table" and #extra.pair==2 then
+        Motion=label
+        Listed,Gender,Size={},{},{}
+        for i,c in ipairs(extra.pair) do
+            Listed[i]=c.name;Gender[i]=c.gender;Size[i]=c.size
+        end
+        t[#t+1]=rig
+        return t
+    end
+    if not ok then Trace("[SongDance] stock dance: "..tostring(rig)) end
+    extra.pair=nil
+    extra=nil
+end
 if FILEMAN:DoesFileExist("/Characters/DanceRepo/DRoutines.lua") then
-    local ok,err=pcall(function()
+    pcall(function()
         local chunk=assert(loadfile("/Characters/DanceRepo/DRoutines.lua"));chunk()
     end)
-    if not ok then log("selector failed; using installed motions: "..tostring(err)) end
 end
 local selected=motions.Select(Gender,Motion)
 local characters={}
 for i,name in ipairs(Listed) do
     local choice=selected[i]
     if choice then
-        if choice.name~=Motion then log("fallback character="..name.." requested="..tostring(Motion).." selected="..choice.name) end
         characters[#characters+1]={name=name,gender=Gender[i],size=Size[i],motion=choice}
-    else log("hidden no usable motion character="..name.." gender="..Gender[i]) end
+    end
 end
-if #characters==0 then log("no usable motions; continuing without characters");return t end
+if #characters==0 then return t end
 local count=#characters
 local x,z
 if count==1 then x,z={0},{0}
@@ -137,6 +156,19 @@ elseif count==3 and BothPlayersEnabled() then x,z={10,-10,0},{-2,-2,6}
 elseif count==3 then x,z={0,10,-10},{-2,6,6}
 elseif count==4 then x,z={7,-7,15,-15},{-2,-2,9,9}
 else x,z={8,-8,17,0,-17},{-2,6,6,9,9} end
+-- Resolve the existing cast first, including the original motion fallback.
+-- The entire cast shares a clock below the usual BPM / freeze controller.
+if type(extra)=="table" and extra.build and #characters==#Listed then
+    local ok,rig,label=pcall(extra.build,characters,x,z)
+    if ok and rig then
+        Motion=label
+        t[#t+1]=Def.ActorFrame{
+            OnCommand=function(self) ResetSongFlags();self:SetUpdateFunction(CharaAnimRate) end,
+            rig
+        }
+        return t
+    elseif not ok then Trace("[GenericDance] stock dance: "..tostring(rig)) end
+end
 for i,character in ipairs(characters) do
     local c=character;local slot=i
     local duration
@@ -154,7 +186,6 @@ for i,character in ipairs(characters) do
     }
     local shadow=motions.Shadow(c.gender,c.motion.name,c.size<=.5)
     if shadow then frame[#frame+1]=Def.Model{Meshes=shadow.mesh,Materials=shadow.materials,Bones=shadow.bones,OnCommand=pose} end
-    log("loaded character="..c.name.." motion="..c.motion.name.." bones="..c.motion.path.." shadow="..tostring(shadow~=nil))
     t[#t+1]=frame
 end
 return t

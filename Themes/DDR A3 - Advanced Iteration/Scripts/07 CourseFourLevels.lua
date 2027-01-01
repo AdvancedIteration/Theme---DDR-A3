@@ -22,6 +22,9 @@ function CourseFourLevelsBasic(course)
     local path = course:GetCourseDir()
     local key = tostring(path) .. ":" .. tostring(st)
     if basicCache[key] then return basicCache[key] end
+    -- A missing song/chart can leave an imported course without any playable
+    -- trail for this style. Never issue a selection command for such a course.
+    if course.IsPlayableIn and not course:IsPlayableIn(st) then return nil end
     busy = true
     local oldCourse = GAMESTATE:GetCurrentCourse()
     local oldRaw = {}
@@ -49,7 +52,7 @@ function CourseFourLevelsBasic(course)
     end)
     -- Restore from raw difficulty names, never from pre-generation pointers.
     local restoreOK, restoreErr = pcall(function()
-        if oldCourse then GAMESTATE:SetCurrentCourse(oldCourse) end
+        GAMESTATE:SetCurrentCourse(oldCourse) -- also restore nil when expanding from a folder
         for _, pn in ipairs(players) do
             if oldCourse and oldRaw[pn] then
                 local name = oldRaw[pn]:gsub("^Difficulty_", ""):lower()
@@ -61,10 +64,9 @@ function CourseFourLevelsBasic(course)
     end)
     busy = false
     if not ok or not restoreOK then
-        Trace("[CourseFourLevels] prepare failed " .. tostring(err or restoreErr))
+        Trace("[CourseFourLevels] prepare failed " .. key .. " " .. tostring(err or restoreErr))
         return nil
     end
     basicCache[key] = result
-    Trace("[CourseFourLevels] BASIC prepared " .. tostring(st) .. " " .. tostring(path))
     return result
 end

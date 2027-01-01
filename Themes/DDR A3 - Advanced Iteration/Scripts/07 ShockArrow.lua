@@ -40,7 +40,6 @@ if type(ProductVersion) == "function" then
 	local ok, version = pcall(ProductVersion)
 	if ok and tostring(version):match("^0%.5") then SHOCK_JUDGMENT_ROWS_PER_BEAT = 768 end
 end
-Trace("[ScoreCompat] judgmentRowsPerBeat=" .. SHOCK_JUDGMENT_ROWS_PER_BEAT)
 -- ---------------------------------------------------------------
 
 -- プレイヤー別の状態。ファイル外側に置くが、**1 曲ごとに ShockReset で必ず作り直す**
@@ -54,7 +53,7 @@ local function blank()
 		beats   = {},    -- ショック行の拍(昇順)
 		mineRows = {}, strayJudged = {}, strayAvoided = 0,
 		legacyTracks = {}, legacyJudged = {}, legacyEvents = setmetatable({}, { __mode = "k" }),
-		legacyBlocked = {}, legacyMatched = 0,
+		legacyBlocked = {},
 		legacyStrayTracks = {}, legacyAggregateCounts = {}, legacyAnyHit = false,
 		legacyAggregateEvents = setmetatable({}, { __mode = "k" }),
 		legacyUncertainEvents = setmetatable({}, { __mode = "k" }),
@@ -199,7 +198,7 @@ function ShockScanFromNoteData(pn, nd, timing)
 	-- 0.4.19 mine messages have FirstTrack but no Row. Retain the actual
 	-- post-transform, timing-filtered mine sequence for each native track.
 	s.legacyTracks, s.legacyJudged, s.legacyBlocked = {}, {}, {}
-	s.legacyEvents, s.legacyMatched = setmetatable({}, { __mode = "k" }), 0
+	s.legacyEvents = setmetatable({}, { __mode = "k" })
 	s.legacyStrayTracks, s.legacyAggregateCounts, s.withheldShock = {}, {}, {}
 	s.legacyAggregateEvents = setmetatable({}, { __mode = "k" })
 	s.legacyUncertainEvents = setmetatable({}, { __mode = "k" })
@@ -252,9 +251,6 @@ function ShockScanFromNoteData(pn, nd, timing)
 	s.hitN    = 0
 	s.passN   = 0
 	s.scanned = true
-	Trace(string.format("[ScoreAudit] scan pn=%s shockRows=%d strayMines=%d mineNotes=%d counted=%d timingFiltered=%s skippedMines=%d",
-		tostring(pn), #beats, stray, mineTotal, #beats + stray, tostring(filterTiming), skipped))
-	Trace(string.format("[ShockCombo] scan pn=%s columns=%d eligibleRows=%d", tostring(pn), comboColumns, #comboRows))
 	return #beats
 end
 
@@ -383,8 +379,6 @@ local function SuspendLegacyTrack(pn, s, track, event, reason, currentShock)
 		end
 	end
 	s.legacyUncertainEvents[event] = possibleShock and currentShock ~= false and "pending" or "none"
-	Trace("[MineCompat] " .. reason .. " pn=" .. tostring(pn) .. " track=" .. track
-		.. "; column suspended, unresolved shocks withheld")
 end
 
 local function LegacyMineRow(pn, s, event, track, tns)
@@ -449,22 +443,7 @@ local function LegacyMineRow(pn, s, event, track, tns)
 	if not chosen then return nil end
 	s.legacyJudged[tostring(chosen.row) .. ":" .. tostring(track)] = tns
 	s.legacyEvents[event] = chosen.row
-	s.legacyMatched = s.legacyMatched + 1
-	if s.legacyMatched <= 3 then
-		Trace(string.format("[MineCompat] rowless pn=%s track=%d row=%d judgment=%s",
-			tostring(pn), track, chosen.row, tns))
-	end
 	return chosen.row
-end
-
-function ShockMineCompatAudit(pn)
-	local s = st(pn)
-	local blocked = 0
-	for _ in pairs(s.legacyBlocked) do blocked = blocked + 1 end
-	if s.legacyMatched > 0 or blocked > 0 then
-		Trace(string.format("[MineCompat] summary pn=%s matched=%d mines=%d blockedTracks=%d strayAvoided=%d withheldShocks=%d",
-			tostring(pn), s.legacyMatched, s.mines, blocked, ShockStrayAvoided(pn), WithheldShocks(s, false)))
-	end
 end
 
 -- Use native Row whenever provided; the rowless compatibility path is per-track.
@@ -482,11 +461,9 @@ function ShockRecordMineJudgment(pn, event)
 		s.legacyAggregateEvents[event] = true
 		local n = (s.legacyAggregateCounts[track] or 0) + 1
 		if n > #s.legacyTracks[track] then
-			Trace("[MineCompat] extra stray notification pn=" .. tostring(pn) .. " track=" .. track)
 			return
 		end
 		s.legacyAggregateCounts[track] = n
-		s.legacyMatched = s.legacyMatched + 1
 		if tns == "TapNoteScore_AvoidMine" then s.strayAvoided = s.strayAvoided + 1
 		else s.legacyAnyHit = true end
 		return
@@ -498,7 +475,6 @@ function ShockRecordMineJudgment(pn, event)
 	if not info or type(track) ~= "number" or track < 0 or track ~= math.floor(track) then
 		if not s.strayWarned then
 			s.strayWarned = true
-			Trace("[ScoreAudit] unmatched mine judgment pn=" .. tostring(pn) .. " row=" .. tostring(row) .. " track=" .. tostring(track))
 		end
 		return
 	end

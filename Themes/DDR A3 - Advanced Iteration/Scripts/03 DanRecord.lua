@@ -143,41 +143,32 @@ function RecordDanClearForPlayer(pn)
 	-- 得点判定時に Autoplay 中だったコースは記録しない。
 	-- 判定時監視の本体は Scripts\02 DDRProfileData.lua の AUTOPLAY_WATCH。
 	if type(WasAutoplayUsed) == "function" and WasAutoplayUsed(pn) then
-		Trace("[DanRecord] Autoplay を使ったため記録しません")
 		return false
 	end
 	if not DanPlayerCleared(pn) then
-		Trace("[DanRecord] 不合格のため記録しません")
 		return false
 	end
 
 	local key = CurrentDanKey()
 	if not key then
-		Trace("[DanRecord] コース名から段位を判定できませんでした: "
-			.. tostring(GAMESTATE:GetCurrentCourse() and GAMESTATE:GetCurrentCourse():GetDisplayFullTitle()))
 		return false
 	end
 
 	local field = CurrentDanProfileField()
 	local data  = LoadDDRProfileData(pn)
 	if type(data) ~= "table" then
-		Trace("[DanRecord] プロファイルデータを読めませんでした")
 		return false
 	end
 
 	local newRank = DanRankValue(key)
 	local oldRank = DanRankValue(data[field])
 	if newRank <= oldRank then
-		Trace(string.format("[DanRecord] %s: %s 合格(既に %s のため更新なし)",
-			tostring(field), tostring(key), tostring(data[field])))
 		return false
 	end
 
 	local oldVal = tostring(data[field])
 	data[field] = key
 	SaveDDRProfileData(pn, data)
-	Trace(string.format("[DanRecord] %s を %s → %s に更新しました",
-		tostring(field), oldVal, tostring(key)))
 	return true
 end
 

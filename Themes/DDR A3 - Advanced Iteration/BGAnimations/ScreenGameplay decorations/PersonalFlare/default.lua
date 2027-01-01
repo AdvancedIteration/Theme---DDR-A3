@@ -23,7 +23,6 @@ local function Push(pn)
 	local life = math.max(0, st.value) / 100
 	local player = PlayerActor(pn)
 	if not player or type(player.SetLife) ~= "function" then
-		Trace("[PersonalFlare] SetLife 不可 pn=" .. tostring(pn))
 		return
 	end
 	if life == 0 then
@@ -33,6 +32,9 @@ local function Push(pn)
 	end
 	local ok, err = pcall(function() player:SetLife(life) end)
 	if not ok then Trace("[PersonalFlare] SetLife 失敗 " .. tostring(err)) end
+	if ok and life == 0 and not st.zeroLatched then
+		st.zeroLatched = true
+	end
 end
 
 return Def.ActorFrame{
@@ -44,10 +46,15 @@ return Def.ActorFrame{
 				local level = FlareModeForPlayer(pn)
 				PERSONAL_FLARE_STATE[pn] = { value = 100, level = level }
 				pending[pn] = true
-				Trace("[PersonalFlare] 開始 " .. ToEnumShortString(pn) .. " level=" .. level)
 			end
 		end
 		s:SetUpdateFunction(function()
+			-- Once empty, keep the native bar empty too. Judgment processing can
+			-- otherwise refill it after the one-time SetLife(0), before failure
+			-- is committed by the engine (including Encore Extra).
+			for pn, st in pairs(PERSONAL_FLARE_STATE) do
+				if st.value <= 0 then pending[pn] = true end
+			end
 			for pn in pairs(pending) do Push(pn) end
 			pending = {}
 		end)
@@ -55,7 +62,8 @@ return Def.ActorFrame{
 	JudgmentMessageCommand=function(_, params)
 		local pn = params and params.Player
 		local st = pn and PERSONAL_FLARE_STATE[pn]
-		if not st or st.value <= 0 then return end
+		if not st then return end
+		if st.value <= 0 then pending[pn] = true return end
 		local col = JUDGE_COL[params.HoldNoteScore or params.TapNoteScore]
 		local t = FLARE_TABLE[st.level]
 		local loss = col and t and t[col] or 0

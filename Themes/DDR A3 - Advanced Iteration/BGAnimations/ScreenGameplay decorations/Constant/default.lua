@@ -68,7 +68,6 @@ local FADE_UNIFY_ENABLE = true   -- false = 通常の SUDDEN / HIDDEN はエン�
 local FADE_GLOW_REAPPLY = 0.5    -- グロー方式でグローを当て直す間隔(秒)。Song が組み直されると消えるため
 
 local function Log(fmt, ...)
-	Trace("[Constant] " .. string.format(fmt, ...))
 end
 
 -- このプレイヤーが CONSTANT で遊ぶか。Speed-Appearance の判断と揃える。

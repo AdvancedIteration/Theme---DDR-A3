@@ -11,7 +11,7 @@
 -- IMPORTANT: 新規 Scripts なので反映には再起動が要る。消費側は type(SkillAttackTop) == "function" で確かめる。
 
 -- ---- 調整値 ------------------------------------------------------
-SKILLATTACK_TRACE = true                                  -- [SkillAttack] のログ(読み込み時と、曲ごとの引き当て)
+SKILLATTACK_TRACE = false                                  -- [SkillAttack] のログ(読み込み時と、曲ごとの引き当て)
 local DATA_PATH   = "/Save/SkillAttack/sa_top.lua"        -- Tools_skillattack.bat の出力
 local PREF_ENABLE = "OptionRowSkillAttack"                -- SYSTEM SETTING: Off / On(既定 On)
 local PREF_AREA   = "SkillAttackArea"                     -- SYSTEM SETTING: 所属エリアのキー(JP-13 等。"" = 未設定)
@@ -61,7 +61,8 @@ end
 function CustomOptionsLineNames(withHold)
 	local sa = SkillAttackLangOK() and "SkillAttack," or ""
 	local hold = "TimingMode,JudgeDifficulty," .. (withHold and "HoldWindow," or "")
-	return "1,2,LeaguePeriod,ExtraStageType,GrooveRadar,LevelConvert," .. hold .. sa .. "4,5,6,7,OptionSet,DDRSeriesOnly,8,9,12,15,16,18,19,20,21,22,23,24,25"
+	local mode = type(OptionRowDanceStageMode) == "function" and "StageMode," or ""
+	return "1,2,LeaguePeriod,ExtraStageType,GrooveRadar,LevelConvert," .. hold .. sa .. "4,5,6,7,MachineSkin,DemoFilter,DemoGuide,OptionSet,DDRSeriesOnly,EventDisplay,8,9,12,15,16,18,19,20,21,22," .. mode .. "23,24,CaptureMonitor,25"
 end
 
 function SkillAttackEnabled()

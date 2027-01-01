@@ -76,7 +76,6 @@ function ProfileLoginSave(profileID, method, credential)
         Trace("[ProfileLogin] save failed rollback=" .. tostring(restored) .. " profile=" .. tostring(profileID))
         return false, "SaveFailed"
     end
-    Trace("[ProfileLogin] saved profile=" .. tostring(profileID) .. " method=" .. method)
     return true
 end
 

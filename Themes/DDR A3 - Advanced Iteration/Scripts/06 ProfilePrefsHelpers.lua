@@ -22,8 +22,11 @@ end
 -- Player-side login and profile sound routing.
 do
 -- Persistent, independent left/right SFX players. Only explicit callers opt in.
-DDRSideSound={voices={},pending={},last={}}
+-- ReloadScripts does not recreate ScreenSystemLayer or its Sound actors.
+-- Keep the registry shared with those actors instead of orphaning their voices.
+DDRSideSound=DDRSideSound or {}
 local A=DDRSideSound
+A.voices=A.voices or {};A.pending=A.pending or {};A.last=A.last or {}
 local function key(group,name)
  return ((group or '')..' '..(name or '')):gsub('%.%w+$',''):gsub('^%s+',''):gsub('%s+$',''):lower()
 end

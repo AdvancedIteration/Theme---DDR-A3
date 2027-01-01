@@ -209,7 +209,7 @@ local HINT_GLYPHS = { MenuLeft="←", MenuUp="↑", MenuRight="→", MenuDown="�
 	Left="←", Up="↑", Right="→", Down="↓", UpLeft="↖", UpRight="↗", DownLeft="↙", DownRight="↘" }
 function ShortcutHintFont()
     local lang=THEME:GetCurLanguage()
-    return lang=="ko" and "_lcyl korean mixed 20px" or "_avenirnext lt pro bold Bold 20px"
+    return lang=="ko" and "Korean/_ddrkorean mixed 20px" or "_avenirnext lt pro bold Bold 20px"
 end
 local function HintKeyName(button)
     local names={["10"]=".",["11"]="Enter",["100"]="00",["214"]="Del",["253"]="/",["255"]="*",["274"]="-",["278"]="+",["765"]="/"}

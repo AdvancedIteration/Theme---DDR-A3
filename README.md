@@ -1,11 +1,10 @@
-## Latest update: 2026-12-13
+## January 1, 2027 · [Download the latest release](https://github.com/AdvancedIteration/Theme---DDR-A3/releases/tag/20270101)
 
-**Code > Download ZIP** includes the current Theme in `Themes/DDR A3 - Advanced Iteration`, the bundled courses in `Courses`, and the CAPTURE ME overwrite patch in `Patches/CAPTURE-ME`.
+**Code → Download ZIP** includes the theme in `Themes/DDR A3 - Advanced Iteration`, the courses and two optional stage patches. The [Dance Add-on](https://github.com/AdvancedIteration/Theme---DDR-A3/releases/download/20270101/DDR-A3-Dance-Add-on-20270101.zip) is a separate download on the Releases page. Allow about 2 GB of installed space.
 
-- Back up your existing Theme, then overlay the Theme folder into your game's Themes directory (`Appearance/Themes` on OutFox).
-- To apply the CAPTURE ME correction, follow [the overwrite patch instructions](Patches/CAPTURE-ME/README.md), or use Step Environment Manager's asset check.
-- The 18 DDR SELECTION gameplay background movies are omitted, as in the release package. Preserve your existing movies when updating.
-- Prepared release ZIPs are available from [Releases](https://github.com/AdvancedIteration/Theme---DDR-A3/releases/latest).
+**Upgrading?** Back up your old theme folder and move it outside the Themes directory before installing a fresh copy. On OutFox, place the new folder under `Appearance/Themes`. Restore only your own DDR SELECTION videos from the backup. The 18 videos are omitted from both downloads. Leave your Save folder in place.
+
+See the [release notes](https://github.com/AdvancedIteration/Theme---DDR-A3/releases/tag/20270101) for event customization, stage modes and instructions for the optional [Stage Stars](Patches/Stage-Stars) and [CAPTURE ME](Patches/CAPTURE-ME/README.md) patches.
 
 ## DON'T USE THIS IN PUBLIC PLACES.
 
@@ -106,5 +105,5 @@ To make setup and library maintenance effortless, **DDR A3 - Advanced Iteration*
 * **Starting Visuals on FLARE & Special Gauges:** Arcade DDR starts special gauges visually full (`GAUGE MAX`). In OutFox, forcing a full visual bar at song start alters the underlying drain math during play; this theme prioritizes accurate mid-song gauge drain over a full-bar starting visual.
 * **Real-Time `+/-` Target Score Pace:** Arcade DDR stores step-by-step ghost data (such as exact GREAT positions) to calculate mid-song point deltas. This theme calculates pace dynamically from your live progress against the target total, meaning mid-song `+/-` fluctuations will differ even when chasing the same final score.
 * **Occasional Audio Preview Freeze:** To achieve smooth crossfades, Music Select uses a custom theme-side audio preview player rather than OutFox's built-in preview system. On certain poorly encoded audio files, playback may briefly stall for ~10 seconds depending on your environment.
-* **HOW TO PLAY & DanceStages:** **HOW TO PLAY** is fully interactive, though hardcoded English captions baked into the background video may partially overlap UI elements in other languages. 3D **DanceStages** camera work and character choreography do not yet match the arcade 1:1; broader reproduction using DanceStage camera data and OutFox's `Rage` APIs is planned for future updates.
+* **HOW TO PLAY & DanceStages** now use a 3D Lesson by DJ presentation. The playable lesson requires compatible song data. Additional choreography and cameras depend on installed assets and the song version.
 * **Offline Scope & Local Content:** All profiles, card bindings, and scores are stored locally. Official server authentication, cloud saves, real PASELI payments, live rankings, and official event delivery are not supported. Song-specific backgrounds, audio, and charts depend on the files installed in your local library.

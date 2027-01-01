@@ -63,9 +63,7 @@ do
 			COMBO_LABEL_DY = dim.labelDY or 0
 			COMBO_DX = dim.dx or 0
 			COMBO_NUM_DY = dim.numDY or 0
-			Trace("[DDRSelection] コンボ skin=" .. skin .. " num=" .. tostring(COMBO_NUM_BASEZOOM) .. " label=" .. tostring(COMBO_LABEL_BASEZOOM))
 		else
-			Trace("[DDRSelection] コンボの素材が揃っていないので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end

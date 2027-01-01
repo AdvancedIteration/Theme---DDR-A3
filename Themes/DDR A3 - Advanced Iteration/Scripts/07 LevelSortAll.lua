@@ -4,7 +4,7 @@
 -- 並び: 曲名順 → 同じ曲は難易度順。EDIT は並べない。DOUBLE は BEGINNER が無いので自然に出ない。
 
 LEVEL_SORT_ALL_ENABLE = true   -- false で新ソートを丸ごと止める(SYSTEM SETTING に関係なく従来のレベルソート)
-LEVEL_SORT_ALL_TRACE  = true
+LEVEL_SORT_ALL_TRACE  = false
 SELECTION_COURSE_ENABLE = true -- falseでコース／段位のみ従来の独立画面へ戻す
 SELECTION_STYLE_ENABLE = true -- falseでSINGLE⇔DOUBLEのみ従来の画面再生成へ戻す
 -- 共通選択画面の左右パネル。少し重なる時間差で入れ替え、全体は0.36秒以内。
@@ -48,8 +48,14 @@ function ProfileSelectRead()
 	local data = LoadDDRProfileData(pn)
 	local saved = data and data.LastSelect
 	if type(saved) ~= "table" or type(saved.category) ~= "string" or type(saved.songDir) ~= "string" then return nil end
-	for _, name in ipairs(LevelSortCategoryNames()) do
-		if name == saved.category then return saved end
+	-- 日付と残ステージは選曲入場時に再評価。開催終了なら画面側で復帰先を選ぶ。
+	if saved.category == "CatEvent" then
+		if EVENT_SORT_ENABLE then return saved end
+		return {category="CatVersion", songDir=saved.songDir, diff=saved.diff}
+	end
+	-- 保存した項目だけを調べ、入場前の全曲走査を避ける。
+	for _, name in ipairs(MODEMENU_ORDER) do
+		if name == saved.category and CanSelectCategory(name) then return saved end
 	end
 	return nil
 end
@@ -60,6 +66,12 @@ function ProfileSelectWrite(category, entry)
 			local data = LoadDDRProfileData(pn)
 			data.LastSelect = { category = category, songDir = entry.song:GetSongDir(),
 				diff = tostring(entry.diff), lv = entry.meter }
+			if category == "CatEvent" then
+				local steps = GAMESTATE:GetCurrentSong() == entry.song and GAMESTATE:GetCurrentSteps(pn)
+				data.LastSelect.eventId = entry.eventId
+				data.LastSelect.lv = nil
+				if steps then data.LastSelect.diff = tostring(steps:GetDifficulty()) end
+			end
 			if not SaveDDRProfileData(pn, data) then Trace("[LevelSortAll] 選曲位置を保存できません " .. tostring(pn)) end
 		end
 	end
@@ -114,7 +126,6 @@ function MusicOrLevelScreen()
 			-- 前回ボタン／ModeMenu／コースの保留値よりENCORE初期カードを優先。
 			-- ネイティブホイールの再ソート・settle待ちを挟まない。
 			PENDING_CATEGORY, MODEMENU_PENDING, CATEGORY_COLUMN_PHASE = nil, nil, nil
-			Trace("[LevelSortAll] ENCORE入口: レベル＋対象曲を初回表示")
 			return "ScreenSelectLevel"
 		end
 		if guestSession and GENRE_SORT_ENABLE and not encore then
@@ -122,8 +133,8 @@ function MusicOrLevelScreen()
 			-- 初回・コース直後はジャンルへ。曲の復元は画面側のChooseStartに任せる。
 			local name = guest and "CatGenre" or sessionCategory
 			if name == nil or name == "Course" or name == "Dan" then name = "CatGenre" end
+			if name == "CatEvent" and not EVENT_SORT_ENABLE then name = "CatVersion" end
 			CUSTOM_SONG_CATEGORY = name
-			Trace("[LevelSortAll] ゲスト入口: " .. tostring(name))
 			return "ScreenSelectLevel"
 		end
 		if not PROFILE_SELECT_RESTORE_APPLIED and not encore and type(ProfileSelectRead) == "function" then
@@ -131,7 +142,6 @@ function MusicOrLevelScreen()
 			if saved then
 				PROFILE_SELECT_RESTORE = saved
 				CUSTOM_SONG_CATEGORY = saved.category
-				Trace("[LevelSortAll] プロファイルの前回選曲: " .. saved.category)
 				return "ScreenSelectLevel"
 			end
 		end
@@ -149,6 +159,10 @@ function MusicOrLevelScreen()
 		end
 		if TITLE_SORT_ENABLE and not encore and not guest and type(LoadLastCategory) == "function" and LoadLastCategory() == "CatTitle" then
 			CUSTOM_SONG_CATEGORY = "CatTitle"
+			return "ScreenSelectLevel"
+		end
+		if not encore and not guest and type(LoadLastCategory) == "function" and LoadLastCategory() == "CatEvent" then
+			CUSTOM_SONG_CATEGORY = EVENT_SORT_ENABLE and "CatEvent" or "CatVersion"
 			return "ScreenSelectLevel"
 		end
 		if PICKUP_SORT_ENABLE and not encore and not guest and LoadLastCategory()=="CatPickup" and CanSelectCategory("CatPickup") then CUSTOM_SONG_CATEGORY="CatPickup";return "ScreenSelectLevel" end
@@ -179,7 +193,6 @@ function MusicOrLevelScreen()
 		if entry == "CatVersion" and VERSION_SORT_ENABLE then
 			CUSTOM_SONG_CATEGORY = "CatVersion"
 		else CUSTOM_SONG_CATEGORY = "CatLevel" end
-		Trace("[LevelSortAll] 前回ソートなし: 共通画面 " .. CUSTOM_SONG_CATEGORY)
 		return "ScreenSelectLevel"
 	end)
 	if ok and type(r) == "string" then return r end
@@ -265,11 +278,8 @@ function LevelSortAllTrace()
 		elseif r then
 			local parts = {}
 			for _, lv in ipairs(r.levels) do parts[#parts + 1] = lv .. ":" .. #r.folders[lv] end
-			Trace(string.format("[LevelSortAll] %s 譜面=%d フォルダ=%d  %s", st, r.count, #r.levels, table.concat(parts, " ")))
 			local first = r.levels[1] and r.folders[r.levels[1]][1]
 			if first then
-				Trace(string.format("[LevelSortAll] %s 先頭 Lv%d %s %s", st, first.meter,
-					first.song:GetDisplayFullTitle(), ToEnumShortString(first.diff)))
 			end
 		end
 	end

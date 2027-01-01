@@ -29,17 +29,12 @@ end
 
 local TwoPart = Def.ActorFrame{
 	StartSelectingStepsMessageCommand=function(s)
-        Trace("[SelectPanelOp] begin")
         s:stoptweening()
         if s:GetChild("TwoPartDiff") then
-            Trace("[SelectPanelOp] remove-begin")
             s:RemoveChild("TwoPartDiff")
-            Trace("[SelectPanelOp] remove-end")
         end
         if type(DDRStageValidateSelection)=="function" and DDRStageValidateSelection(GAMESTATE:GetCurrentSong(),"native-panel-open") then
-            Trace("[SelectPanelOp] add-begin")
             s:AddChildFromPath(THEME:GetPathB("ScreenSelectMusic","overlay/TwoPartDiff"))
-            Trace("[SelectPanelOp] add-end")
         else s:queuecommand("RejectSelection") end
     end,
     RejectSelectionCommand=function() MESSAGEMAN:Broadcast("SongUnchosen") end,

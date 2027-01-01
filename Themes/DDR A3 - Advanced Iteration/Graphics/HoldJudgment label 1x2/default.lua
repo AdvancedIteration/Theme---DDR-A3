@@ -23,7 +23,6 @@ do
 			local d = HOLD_SKIN[skin]
 			dim = { bx = d.bx * HOLD_SELECTION_SCALE, by = d.by * HOLD_SELECTION_SCALE }
 			sheet = p
-			Trace("[DDRSelection] O.K./N.G. のシート skin=" .. skin .. " x" .. HOLD_SELECTION_SCALE)
 		end
 	end
 end

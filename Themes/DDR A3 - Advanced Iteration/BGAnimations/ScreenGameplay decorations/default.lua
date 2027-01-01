@@ -8,7 +8,6 @@ local t = GAMESTATE:IsCourseMode() and Def.ActorFrame{} or LoadFallbackB()
 
 t[#t+1] = StatsEngine()
 if DDRGameplayAnnouncer then t[#t+1] = DDRGameplayAnnouncer.Actor() end
-if DDRGameplayPerformance then t[#t+1] = DDRGameplayPerformance.Actor() end
 
 -- Autoplay 監視。記録系(フレアクリア・段位合格・リーグ加点)を
 -- スコア対象の判定時に Autoplay 中だったプレーでは残さない。
@@ -168,6 +167,9 @@ t[#t+1] = Def.ActorFrame {
             ANNOUNCER:SetCurrentAnnouncer(ANNOUNCER_MUTE)
             s:sleep(BeginReadyDelay()):queuecommand('Play')
         end,
+        SongDanceIntroMessageCommand=function(s)
+            s:stoptweening():queuecommand('Play')
+        end,
         PlayCommand=function(s)
             -- HOW TO PLAY(Lesson by DJ)はアナウンサーを止めたまま(曲側の音声に Here we go 等が入っているため。
             -- 2026-09-30 ユーザー指定)。戻すのは下の OffCommand(画面を出るとき)
@@ -188,10 +190,8 @@ t[#t+1] = Def.ActorFrame {
                 if #sounds > 0 then
                     local path = sounds[math.random(#sounds)]
                     SOUND:PlayOnce(path)
-                    Trace("[DDR1stReady] direct PlayOnce " .. path)
                     return
                 end
-                Trace("[DDR1stReady] no direct audio found; native fallback")
             end
             (DDRGameplayAnnouncer and DDRGameplayAnnouncer.Speak or function(scene) SOUND:PlayAnnouncer(scene) end)('gameplay ready',true) end,
         -- 保険: READY まで到達しなかった(失敗 / 中断 / 早期終了)ときもここで必ず戻す
@@ -232,8 +232,6 @@ if FlareMode and type(FLARE_FORCED_ASSIST_MODS) == "string" then
         if type(IsFlarePlayer) == "function" then mine = IsFlarePlayer(pn) end
         if mine then
             local ok = pcall(function() GAMESTATE:ApplyPreferredModifiers(pn, FLARE_FORCED_ASSIST_MODS) end)
-            Trace(string.format("[Assist] flare=%s pn=%s force=%s ok=%s",
-                tostring(FlareMode), tostring(pn), FLARE_FORCED_ASSIST_MODS, tostring(ok)))
         end
     end
 end
@@ -271,7 +269,7 @@ end
 -- 1 人でも Continue を当てた回は FAIL_CONTINUE_STAGE = true(全員が落ちてもエンジンは曲を止めず、
 --   曲の終わりに FAILED の演出を出す。その演出の待ちを failed/default.lua が CLEARED に揃える)。
 local FAIL_CONTINUE_ENABLE = true
-local FAIL_CONTINUE_TRACE  = true
+local FAIL_CONTINUE_TRACE  = false
 FAIL_CONTINUE_STAGE = false
 if FAIL_CONTINUE_ENABLE and Var "LoadingScreen" ~= "ScreenDemonstration" then
     local function IsFirstStageTarget()
@@ -398,8 +396,8 @@ end
 local GUEST_HTP_ON = type(GuestHowToPlayArmed) == "function" and GuestHowToPlayArmed()
 if ((type(LCYLRescueArmed) == "function" and LCYLRescueArmed()) or GUEST_HTP_ON) and not GAMESTATE:IsCourseMode() then
     -- 位置はステージ名の「CHECKING」(TOP+35)に被せる(本家どおり。2026-09-25 ユーザー指定)/ 大きさはフッターと同じ
-    -- 画像は LCYLSkip/<モデル>_<言語>.png(■ は白、文字はダークグレーの白縁。Tools_lcylart.py --only skip。3 倍で描いてある)
-    local SKIP_Y, SKIP_ZOOM, SKIP_IMG_SCALE = SCREEN_TOP + 35, 0.667, 3   -- 2026-09-30: +42 → +35(ステージ名の文字に重ねる)
+    -- 画像は LCYLSkip/<モデル>_<言語>.png(■ は白、文字はダークグレーの白縁。Tools_lcylart.py --only skip。2 倍サイズに調整済み)
+    local SKIP_Y, SKIP_ZOOM, SKIP_IMG_SCALE = SCREEN_TOP + 35, 0.667, 2   -- 2026-09-30: +42 → +35(ステージ名の文字に重ねる)
     local SKIP_FADE, SKIP_HOLD, SKIP_REST = 0.9, 1.0, 0.3  -- 明滅: フェードの時間 / 出している時間 / 消えている時間
     local SKIP_DRAWORDER = 200                              -- decorations の中で一番手前(ゲージのフレームは 99 / 100、難易度などは 101)
     local SKIP_FROM = 1.0                                   -- 画面に入ってからこの秒数までは ■ を受けない(押しっぱなしの誤爆よけ)
@@ -450,34 +448,30 @@ if ((type(LCYLRescueArmed) == "function" and LCYLRescueArmed()) or GUEST_HTP_ON)
             InitCommand=function(s)
                 local song = GAMESTATE:GetCurrentSong()
                 local last = song and song:GetLastSecond() or nil
-                local videoSeconds
-                if type(LessonByDJMovie)=='function'and type(VideoDurationSeconds)=='function'then
-                    local path=LessonByDJMovie()
-                    if path then videoSeconds=VideoDurationSeconds(path)end
-                end
-                local endConfigured,deferredEnd=false,false
+                local closedAt=LESSON_DOOR_AT+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS
+                -- LASTSECONDHINT keeps the native NoteField and song clock running
+                -- after the final step, including engines without SetCustomLastSecond.
+                local endConfigured=false
+                local deferredEnd=last and last>=closedAt
                 s:SetUpdateFunction(function()
                     if skipDone or not last then return end
                     local top = SCREENMAN:GetTopScreen()
                     if not top or top:GetName()~='ScreenGameplay'then return end
                     if not endConfigured then
                         endConfigured=true
-                        if videoSeconds and type(top.SetCustomLastSecond)=='function'then
-                            local ok=pcall(function()top:SetCustomLastSecond(videoSeconds+1)end)
+                        if not deferredEnd and type(top.SetCustomLastSecond)=='function'then
+                            local ok=pcall(function()top:SetCustomLastSecond(closedAt+1)end)
                             deferredEnd=ok
                         end
                     end
-                    local sec = 0
-                    pcall(function() sec = GAMESTATE:GetSongPosition():GetMusicSeconds() end)
+                    local sec = LessonClock()
                     if deferredEnd then
-                        local closedAt=videoSeconds-GUEST_HOWTOPLAY_END_BEFORE_VIDEO
                         local closeAt=closedAt-GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS
                         if sec<closeAt then return end
                         if not GUEST_HTP.preclosing then
                             GUEST_HTP.ended,GUEST_HTP.preclosing,GUEST_HTP.endWait=true,true,0
                             GUEST_HTP.doorClosedAt=math.max(closedAt,sec+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS)
                             MESSAGEMAN:Broadcast('GuestHowToPlayDoorClose')
-                            Trace('[GuestHowToPlay] live movie door close music='..sec..' fullClose='..GUEST_HTP.doorClosedAt)
                         end
                         if sec<GUEST_HTP.doorClosedAt then return end
                     elseif sec < last + (GUEST_HOWTOPLAY_END_AT or 0.02) then return end
@@ -487,11 +481,12 @@ if ((type(LCYLRescueArmed) == "function" and LCYLRescueArmed()) or GUEST_HTP_ON)
                     skipDone = true
                     if type(GUEST_HTP) == "table" then
                         GUEST_HTP.ended = true
-                        if not deferredEnd then GUEST_HTP.endWait=GuestHowToPlayEndWait(sec,videoSeconds)end
-                        Trace('[GuestHowToPlay] natural ending music='..sec..' video='..tostring(videoSeconds)..' wait='..GUEST_HTP.endWait..' doorClosed='..(deferredEnd and GUEST_HTP.doorClosedAt or sec+GUEST_HTP.endWait+GUEST_HOWTOPLAY_DOOR_CLOSE_SECONDS))
+                        if not deferredEnd then
+                            GUEST_HTP.endWait=GuestHowToPlayEndWait(sec)
+                            GUEST_HTP.tailStart,GUEST_HTP.tailSecond=GetTimeSinceStart(),sec
+                        end
                     end
                     local ok, err = pcall(function() top:begin_backing_out() end)
-                    Trace("[GuestHowToPlay] 曲の終わりで抜ける ok=" .. tostring(ok) .. " " .. tostring(err or ""))
                 end)
             end,
         },
@@ -558,7 +553,6 @@ t[#t+1] = Def.Actor{
 	JudgmentMessageCommand=function(_, params)
 		if params and params.TapNoteScore == "TapNoteScore_W5"
 			and type(DDRSelectionNoAlmostActive) == "function" and DDRSelectionNoAlmostActive() then
-			Trace("[DDRSelectionJudgment] unexpected native W5 player=" .. tostring(params.Player))
 		end
 	end,
 };
@@ -573,6 +567,79 @@ t[#t+1] = LoadActor("FloatingFlare");
 -- 固定フレアの残量もプレイヤー別に書く。
 t[#t+1] = LoadActor("PersonalFlare");
 
+-- FLARE / LCYL の開始位置だけを満タンにする。実ライフは従来の処理に任せる。
+-- OutFox 0.4 / 0.5 は満タンに向かう StreamDisplay を 1 更新につき 10 回進める。
+-- 最初の時間付き更新でのみ、親の LifeP1/P2 から 1 本分の経過時間を渡す。
+if type(ProductVersion) == "function" and tostring(ProductVersion()):match("^0%.[45]")
+    and not GAMESTATE:IsCourseMode() and not GAMESTATE:IsDemonstration()
+    and (LCYLActive() or PersonalFlareActive() or FloatingActive()) then
+    local fullTime = 1 / (10 * THEME:GetMetric("StreamDisplay", "VelocityMax"))
+    local lifeOrder = 2 -- metrics.ini の LifeP1OnCommand / LifeP2OnCommand
+    local bars, sortedScreen
+
+    t[#t+1] = Def.ActorFrame{
+        Name="FullGaugeStart",
+        InitCommand=function(s)
+            bars, sortedScreen = {}, nil
+            s:draworder(-100)
+            s:SetUpdateFunction(function(self, dt)
+                local screen = SCREENMAN:GetTopScreen()
+                if dt > 0 then self:SetUpdateFunction(nil) end
+                if not screen or not screen.GetLifeMeter then return end
+                for _, pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+                    if LCYLActive() or FixedFlareSelected(pn) or IsFloatingPlayer(pn) then
+                        local meter = screen:GetLifeMeter(pn)
+                        local stream = meter and meter:GetChild("Stream")
+                        if stream then bars[pn] = { meter=meter, stream=stream } end
+                    end
+                end
+                if dt <= 0 then return end
+                -- 先頭ノートが即 MISS でも、Player より先に表示位置を初期化する。
+                for _, bar in pairs(bars) do
+                    if bar.meter:GetLife() == 1 then
+                        bar.rate = bar.meter:GetUpdateRate()
+                        bar.meter:draworder(-1):SetUpdateRate(fullTime / dt)
+                        sortedScreen = screen
+                    end
+                end
+                if sortedScreen then sortedScreen:SortByDrawOrder() end
+            end)
+        end,
+    }
+    t[#t+1] = Def.ActorFrame{
+        Name="FullGaugeFinish",
+        InitCommand=function(s)
+            s:draworder(90)
+            s:SetUpdateFunction(function(self, dt)
+                if dt <= 0 then
+                    -- 入場直後は dt=0。補間が進まないこの描画だけマスクを開く。
+                    for _, bar in pairs(bars) do
+                        if bar.meter:GetLife() == 1 then
+                            local stream = bar.stream
+                            for i = 1, stream:GetNumChildren() do stream:GetChildAt(i):cropright(0) end
+                        end
+                    end
+                    return
+                end
+                -- 同フレームの描画前に復元。P2 だけを動かした時も P1 → P2 の順を保つ。
+                if sortedScreen then
+                    for pn, bar in pairs(bars) do
+                        if bar.rate then
+                            local order = pn == PLAYER_2 and lifeOrder + 1 or lifeOrder
+                            bar.meter:draworder(order):SetUpdateRate(bar.rate)
+                        end
+                    end
+                    sortedScreen:SortByDrawOrder()
+                    if bars[PLAYER_2] and bars[PLAYER_2].rate then bars[PLAYER_2].meter:draworder(lifeOrder) end
+                end
+                bars, sortedScreen = {}, nil
+                self:SetUpdateFunction(nil)
+            end)
+        end,
+    }
+end
+
+
 -- ゲストの記録を筐体に残さない(2026-09-27。→ docs/card-login.md 末尾)。
 -- エンジン(ProfileManager::AddStepsScore / AddCourseScore)は達成率(ダンスポイントの割合)が
 -- MinPercentageFor*HighScore 以上のときだけ筐体の記録に入れる(exe で確定)。そこでゲストだけ
@@ -580,7 +647,7 @@ t[#t+1] = LoadActor("PersonalFlare");
 -- スコア・EX・グレードはテーマが判定数から出しているので見た目は変わらない。
 -- 切り分け: GUEST_NO_RECORD = false で従来(記録が残る)。
 local GUEST_NO_RECORD       = true
-local GUEST_NO_RECORD_TRACE = true
+local GUEST_NO_RECORD_TRACE = false
 local GUEST_MIN_PERCENT     = 0.0001   -- 設定が 0 以下だと「0 以上」で通ってしまうので、この値に上げる
 t[#t+1] = Def.ActorFrame{
 	InitCommand=function(self)
@@ -594,7 +661,6 @@ t[#t+1] = Def.ActorFrame{
 			local ok, v = pcall(function() return PREFSMAN:GetPreference(key) end)
 			if ok and type(v) == "number" and v <= 0 then
 				PREFSMAN:SetPreference(key, GUEST_MIN_PERCENT)
-				Trace("[GuestRecord] " .. key .. " " .. v .. " -> " .. GUEST_MIN_PERCENT)
 			end
 		end
 		local zeroed = {}
@@ -612,7 +678,6 @@ t[#t+1] = Def.ActorFrame{
 						end
 						zeroed[pn] = (zeroed[pn] or 0) + 1
 						if GUEST_NO_RECORD_TRACE and (zeroed[pn] == 1 or zeroed[pn] % 200 == 0) then
-							Trace("[GuestRecord] " .. ToEnumShortString(pn) .. " dp=" .. dp .. " -> 0(" .. zeroed[pn] .. " 回目)")
 						end
 					end
 				end
@@ -621,7 +686,6 @@ t[#t+1] = Def.ActorFrame{
 		if GUEST_NO_RECORD_TRACE then
 			local names = {}
 			for _, pn in ipairs(guests) do names[#names + 1] = ToEnumShortString(pn) end
-			Trace("[GuestRecord] ゲストの記録を残さない: " .. table.concat(names, ","))
 		end
 	end,
 };
@@ -689,10 +753,10 @@ end
 t[#t+1] = LoadActor("ScoreFrame")..{ InitCommand=function(s) s:draworder(99) end, };
 -- GAME OVER は READY / HERE WE GO(99)より下(2026-09-27 ユーザー指定)。本体は overlay/GameOver
 t[#t+1] = LoadActor(THEME:GetPathB("ScreenGameplay", "overlay/GameOver"))..{ InitCommand=function(s) s:draworder(98) end, };
--- Lesson by DJ を背景の本家の動画で遊ぶ回(Scripts/07 DanceStages.lua の LessonByDJMovie)は、動画に HOW TO PLAY / HERE WE GO が
--- 映っているので Theme の READY / HERE WE GO を出さない。曲名の枠(ScoreFrame の TextBanner)も同じ(2026-09-30 ユーザー指定)
-local LBDJ_MOVIE = (type(LessonByDJMovie) == "function") and LessonByDJMovie() ~= nil
-t[#t+1] = LoadActor("message")..{ Condition = not LBDJ_MOVIE, InitCommand=function(s) s:draworder(99) end, };
+local LBDJ = IsLessonByDJ()
+if not LBDJ then
+    t[#t+1] = LoadActor("message")..{ InitCommand=function(s) s:draworder(99) end }
+end
 
 if not GAMESTATE:IsDemonstration() then
     t[#t+1] = LoadActor("doors")..{ InitCommand=function(s) s:draworder(99) end, };
@@ -723,8 +787,15 @@ t[#t+1] = Def.ActorFrame {
     -- draworder はドア(99)より上。コース中の曲間演出でドアに隠れないようにするため。
     InitCommand=function(s) s:x(_screen.cx):y(_screen.cy+12):draworder(100) end,
     OnCommand=function(s)
-        if LBDJ_MOVIE then
-            -- Lesson by DJ(背景の本家の動画): ジャケットが字幕と重なるので、扉が開くのと同時に消す
+        -- 開扉時に一度だけ判定。Init / CurrentSongChanged の予約を各表示・音声で同時に差し替える。
+        if s.danceIntroSent then return end
+        local intro = SongDanceIntroTiming()
+        if intro then
+            s.danceIntroSent = true
+            MESSAGEMAN:Broadcast("SongDanceIntro", intro)
+        end
+        if LBDJ or intro then
+            -- 冒頭の字幕や専用振付を隠さないよう、扉が開くのと同時に消す
             s:linear(0.06):zoom(1.5):diffusealpha(0)
         elseif JK_CDMODE then
             s:linear(CD_OUT_SEC):addy(CD_OUT_Y):rotationz(CD_SPIN):diffusealpha(0)

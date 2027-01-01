@@ -60,7 +60,7 @@ local UPPER_BPL_FADE_PX = 10
 -- ============================================================
 local GUEST_ENABLE        = true   -- false で従来(番号 1 から / ゲスト無し / 決定で即通信なし)
 local LOGIN_CONFIRM_AGAIN = true   -- 通信 / 「使用しません」の後にもう一度決定で進む(本家「■でゲームを開始」)
-local LOGIN_TRACE         = true   -- [Guest] / [Login] のログ
+local LOGIN_TRACE         = false   -- [Guest] / [Login] のログ
 
 -- [A] 画面(カードリーダー一式)の位置・大きさは BGAnimations/_PassReader.lua(ログアウト画面と共用)。
 -- 出現の時刻(画面に入ってから)。① 0.3 秒でフレームが出た後
@@ -94,6 +94,7 @@ local TIMEOUT_GUEST_HOLD = 1.0    -- 「使用しません」を見せてから�
 --   00 になったら: 決定済み -> 強制的に完了(アナウンスを閉じ Profile Start)/ 未決定 -> 「使用しません」
 --   決定後は取消不可。登録の同意前など、未決定のまま戻った側の残秒は維持する。
 local PT_ENABLE   = true
+local PT_CONTENT_SECONDS = 5 -- one additional notice page
 local PT_SECONDS  = 20      -- 決定したとき / 相手が完了して残ったときの秒数
 -- true: 画面共通のタイマー(①)を使わず、最初から参加しているプレイサイドごとに自分のタイマーを出す
 -- (2026-10-17 ユーザー指定。1 人プレイなら 1P 側だけ)。false で従来の ① -> ② の切り替えに戻る。
@@ -715,7 +716,7 @@ function LoadPlayerStuff(Player)
             end,
         },
         Def.BitmapText {
-            Font = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
+            Font = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
             InitCommand = function(s)
                 s:halign(0):valign(0):xy(NOTUSED_TEXT_XY[1], NOTUSED_TEXT_XY[2]):zoom(NOTUSED_ZOOM)
                     :diffuse(NOTUSED_COLOR):wrapwidthpixels((NOTUSED_BOX.w - 40) / NOTUSED_ZOOM)
@@ -986,7 +987,7 @@ local screen = Var("LoadingScreen")
 --   先へ進まないように。2026-09-13 の実機ログ `表示できません ids=false`)。
 local LEAGUE_PANEL_DELAY = 0.5   -- 決定からパネルが出るまで
 -- 次期案内への遷移と入力制限を実機で確認するためのログ。
-local LEAGUE_GATE_TRACE = true
+local LEAGUE_GATE_TRACE = false
 local LEAGUE_MIN_DISPLAY = 1.0
 local LEAGUE_OPEN_SECONDS = 0.15
 -- プレイヤーごとの決定の状態。nil = まだ決定していない。
@@ -1001,7 +1002,6 @@ local LEAGUE_OPEN_SECONDS = 0.15
 local function LeaguePanelCollectFor(pn)
     local topScreen = LoginScreen()
     if not topScreen then return nil end
-    if type(LeaguePanelData) ~= "function" then return nil end
     local ind = topScreen:GetProfileIndex(pn)
     if not ind or ind <= 0 then return nil end
     local id = PROFILEMAN:GetLocalProfileIDFromIndex(ind - 1)
@@ -1013,17 +1013,15 @@ local function LeaguePanelCollectFor(pn)
         local ok, r = pcall(LeagueResultData, id)
         if ok and type(r) == "table" then mode = "result" end
     end
-    if not mode then
+    if not mode and type(LeaguePanelData)=="function" then
         local ok, d = pcall(LeaguePanelData, id)
         if ok and type(d) == "table" then mode = "open" end
     end
     if LEAGUE_GATE_TRACE then
-        Trace(string.format("[LeagueGate] 集計 pn=%s ind=%s id=%s mode=%s",
-            tostring(pn), tostring(ind), tostring(id), tostring(mode)))
     end
     local pages = {}
     if type(ContentNotices)=='table' then
-        local ok, value = pcall(ContentNotices.Pages,id)
+        local ok, value = pcall(ContentNotices.Pages,id,pn)
         if ok and type(value)=='table' then pages=value
         elseif not ok then Trace('[ContentNotice] collect failed: '..tostring(value)) end
     end
@@ -1298,8 +1296,7 @@ local function LoginLeagueGate(pn)
                 d.readyAt=GetTimeSinceStart() -- no mandatory display interval
                 if not d.contentTimerStarted then d.contentTimerStarted=true d.contentTimerReset=1 end
                 MESSAGEMAN:Broadcast('LoginNotice',{Player=pn})
-                Trace('[ContentNotice] show pn='..tostring(pn)..' page='..d.pageIndex..'/'..#d.pages)
-                self:sleep(5):queuecommand('ContentAutoAdvance')
+                self:sleep(PT_CONTENT_SECONDS):queuecommand('ContentAutoAdvance')
                 return
             end
             local name = d.mode == 'result' and 'LeagueResult' or 'LeaguePanel'
@@ -1308,7 +1305,6 @@ local function LoginLeagueGate(pn)
             panel:playcommand('LeagueShow', {id = d.id})
             d.shown, d.open, d.closing = true, true, false
             d.readyAt = GetTimeSinceStart() + LEAGUE_OPEN_SECONDS + LEAGUE_MIN_DISPLAY
-            Trace('[LeagueGate] show pn=' .. tostring(pn) .. ' mode=' .. tostring(d.mode) .. ' minimum=' .. LEAGUE_MIN_DISPLAY)
             MESSAGEMAN:Broadcast('LoginNotice',{Player=pn})
         end,
         ContentAutoAdvanceCommand=function(self)
@@ -1329,7 +1325,8 @@ local function LoginLeagueGate(pn)
             end
             if d.mode=='content' then
                 local panel=root:GetChild('ContentNotice'..ToEnumShortString(pn))
-                ContentNotices.Consume(d.id,d.pages[d.pageIndex])
+                -- A timeout during connection may close a queued, unseen page.
+                if d.shown then ContentNotices.Consume(d.id,d.pages[d.pageIndex]) end
                 if panel then panel:playcommand('ContentClose',{onClosed=closed}) else closed() end
                 return
             end
@@ -1368,7 +1365,6 @@ local function LoginLeagueGate(pn)
             end
             d.mode, d.shown, d.open = 'open', false, false
             d.noticeBonus = (d.noticeBonus or 0) + PT_SECONDS
-            Trace('[LeagueGate] next-season pn=' .. tostring(pn) .. ' timerBonus=' .. PT_SECONDS)
             self:playcommand('LeagueGateShow')
         end,
     }
@@ -1395,7 +1391,6 @@ local t = Def.ActorFrame {
         local returnRight = _G.DDR_REGISTER_RETURN_RIGHT
         if pn and returnRight and returnRight[pn]
             and (params.Name == 'Down' or params.Name == 'Down2') then
-            Trace("[DDRRegister] right return navigation code consumed player=" .. tostring(pn))
             return
         end
         -- 新規登録(→ _DDRRegister.lua): 登録画面から戻った直後の本人と、名前・エリアのパネル中の人のキーは無視する。
@@ -1403,7 +1398,6 @@ local t = Def.ActorFrame {
         --   パネル側の完了処理からの決定(params.ddrRegister)だけ通す。
         if pn and not params.ddrRegister and (_G.DDR_REGISTER_RETURNING == pn
             or (type(_G.DDR_REGISTER_SUSPEND) == "table" and _G.DDR_REGISTER_SUSPEND[pn])) then
-            Trace("[DDRRegister] login code ignored: " .. tostring(params.Name) .. " player=" .. tostring(pn))
             return
         end
         -- 共通常駐受付がある場合、決定は実キーのFirstPressから一度だけ配送する。
@@ -1426,12 +1420,9 @@ local t = Def.ActorFrame {
         if params.Name == 'Start' or params.Name == 'Center' then
             -- 登録取消の決定が復帰後にCodeとして再通知されても、確認画面を閉じない。
             if Decided[pn] and Decided[pn].freshGuestConfirm and not params.freshGuestConfirm then
-                Trace("[DDRRegister] stale guest confirmation ignored player=" .. tostring(pn))
                 return
             end
             if LEAGUE_GATE_TRACE then
-                Trace(string.format("[LeagueGate] 決定キー pn=%s human=%s decided=%s",
-                    tostring(pn), tostring(GAMESTATE:IsHumanPlayer(pn)), tostring(Decided[pn] ~= nil)))
             end
             -- SetProfileIndex(-1) emits an unpanned engine start sound.
             -- Join silently, then play exactly one cue on the incoming side.
@@ -1444,7 +1435,6 @@ local t = Def.ActorFrame {
                 end
                 if joined then
                     CardStartJoinSound(pn)
-                    Trace('[StartJoin] login joined without native start sound player=' .. tostring(pn))
                 end
                 return
             end
@@ -1504,9 +1494,6 @@ local t = Def.ActorFrame {
             elseif d.mode and d.open then
                 if gate then gate:playcommand("LeagueGateClose") end  -- ② アナウンスを閉じる
             else
-                Trace("[DDRRegister] login confirmation completed player=" .. tostring(pn)
-                    .. " guest=" .. tostring(d.guest) .. " code=" .. tostring(params.Name)
-                    .. " registration=" .. tostring(params.ddrRegister))
                 d.done = true                                         -- ③ 次の画面へ(全員が済めば)
             end
             HideDoneFrames(self)
@@ -1695,7 +1682,6 @@ local t = Def.ActorFrame {
                 if param and param.Player == PLAYER_1 then
                     if CardJoining[PLAYER_1] then
                         self:stoptweening():zoom(0.667)
-                        Trace("[DDRRegister] card join frame settled player=" .. tostring(PLAYER_1))
                         return
                     end
                     (cmd(zoomx,0.667;zoomy,0.15;linear,0.175;zoomy,0.667;))(self)
@@ -1716,7 +1702,6 @@ local t = Def.ActorFrame {
                 if param and param.Player == PLAYER_2 then
                     if CardJoining[PLAYER_2] then
                         self:stoptweening():zoom(0.667)
-                        Trace("[DDRRegister] card join frame settled player=" .. tostring(PLAYER_2))
                         return
                     end
                     (cmd(zoomx,0.667;zoomy,0.15;linear,0.175;zoomy,0.667;))(self)
@@ -1896,7 +1881,10 @@ local t = Def.ActorFrame {
                 local function Hide(pn)
                     local a = Actor(pn)
                     if st[pn] then st[pn].shown = false end
-                    if a then a:stoptweening():linear(0.25):zoom(0.9):diffusealpha(0) end
+                    if a then
+                        MenuTimerSetVisualTime(a, nil)
+                        a:stoptweening():linear(0.25):zoom(0.9):diffusealpha(0)
+                    end
                 end
                 local function Draw(pn)
                     local a = Actor(pn); local t = st[pn]
@@ -1913,9 +1901,6 @@ local t = Def.ActorFrame {
                 local function Expire(pn)
                     local noticeLeft = PaseliNoticeRemaining(pn)
                     if noticeLeft > 0 then st[pn].sec = noticeLeft + 0.1; return end
-                    Trace("[DDRRegister] player timer expired player=" .. tostring(pn)
-                        .. " seconds=" .. tostring(st[pn] and st[pn].sec)
-                        .. " decided=" .. tostring(Decided[pn] ~= nil))
                     local root = self:GetParent()
                     local top = LoginScreen()
                     if DDRAdditionalLogin.Active() and pn==DDRAdditionalLogin.Target() then
@@ -1933,7 +1918,6 @@ local t = Def.ActorFrame {
                                 if d.mode ~= 'result' then d.done = true end
                                 if d.done then d.finishAfterClose=true end
                                 gate:playcommand('LeagueGateClose')
-                                Trace('[LeagueGate] timeout pn=' .. tostring(pn) .. ' mode=' .. tostring(d.mode))
                                 if d.done then Hide(pn); HideDoneFrames(root) end
                                 if AllDecided() then LoginTimedOut = true; root:queuecommand('LoginTimeoutGo') end
                             end
@@ -2056,14 +2040,22 @@ local t = Def.ActorFrame {
                                     local dq = Decided[q]
                                     if q ~= pn and GAMESTATE:IsHumanPlayer(q) and not (dq and dq.done)
                                         and (st[q].shown or (st[q].susp and st[q].resume)) then
-                                        st[q].sec = PT_SECONDS
+                                        -- Keep the extra page budget if four notices are still running.
+                                        if dq and dq.mode=='content' and dq.pages and #dq.pages>3 then
+                                            st[q].sec = math.max(st[q].sec,PT_SECONDS)
+                                        else
+                                            st[q].sec = PT_SECONDS
+                                        end
                                         LoginTrace("タイマー: " .. tostring(pn) .. " 完了 -> 残った " .. tostring(q) .. " を 20 秒に")
                                     end
                                 end
                             end
                             if d then
                                 if d.contentTimerReset and d.contentTimerReset~=(t.contentTimerReset or 0) then
-                                    t.sec=PT_SECONDS t.shownInt=nil t.contentTimerReset=d.contentTimerReset
+                                    -- Four pages at 5 s plus closing animations exceed 20 s.
+                                    -- Budget the fourth page once, never reset between notices.
+                                    local extra=d.pages and #d.pages>3 and PT_CONTENT_SECONDS or 0
+                                    t.sec=PT_SECONDS+extra t.shownInt=nil t.contentTimerReset=d.contentTimerReset
                                 end
                                 local bonus = d.noticeBonus or 0
                                 local added = bonus - (t.noticeBonus or 0)
@@ -2197,7 +2189,6 @@ local profileCreateCfg = {
             Start = "Start", Center = "Center", Back = "Back", DownLeft = "DownLeft", DownRight = "DownRight" }
         local name = codes[b]
         if not name or (not first and b ~= "MenuLeft" and b ~= "Left" and b ~= "MenuRight" and b ~= "Right") then return end
-        Trace("[DDRRegister] stack peer input player=" .. tostring(pn) .. " code=" .. name)
         t.CodeMessageCommand(root, {Name = name, PlayerNumber = pn, loginInput = true})
     end,
     canStart = function()
@@ -2236,8 +2227,6 @@ local profileCreateCfg = {
         end
         if not target or (#players == 2 and completed ~= 1) then return nil end
         for _, entry in ipairs(snapshot) do
-            Trace("[DDRRegister] capture player=" .. tostring(entry.player) .. " id=" .. entry.id
-                .. " done=" .. tostring(entry.decided and entry.decided.done == true))
         end
         return { player = target, testName = #players == 2 and "TESTREG2" or "TESTREG", snapshot = snapshot }
     end,
@@ -2246,7 +2235,6 @@ local profileCreateCfg = {
         local players = GAMESTATE:GetHumanPlayers()
         if #players ~= #snapshot then
             -- 新規登録の画面にいる間に相手が参加/離脱することがある。残っている人だけ戻す(2026-10-17)。
-            Trace("[DDRRegister] restore: joined-player count changed; restoring players still joined")
         end
         local kept = {}
         for _, entry in ipairs(snapshot) do
@@ -2276,8 +2264,6 @@ local profileCreateCfg = {
                 DDRAdditionalLogin.HideRetained(root)
             end
             if entry.decided then
-                Trace("[DDRRegister] restore peer player=" .. tostring(pn) .. " id=" .. entry.id
-                    .. " done=" .. tostring(entry.decided.done == true))
             end
         end
         for key in pairs(ProfileInfoCache) do ProfileInfoCache[key] = nil end
@@ -2304,8 +2290,6 @@ local profileCreateCfg = {
                 player = q, id = index > 0 and PROFILEMAN:GetLocalProfileIDFromIndex(index - 1) or "",
                 decided = copy, infoShown = LoginInfoShown[q] == true,
             }
-            Trace("[DDRRegister] capture player=" .. tostring(q) .. " index=" .. tostring(index)
-                .. " decided=" .. tostring(d ~= nil) .. " done=" .. tostring(d and d.done == true) .. " guest=" .. tostring(d and d.guest == true))
         end
         return { player = pn, snapshot = snapshot }
     end,
@@ -2316,7 +2300,6 @@ local profileCreateCfg = {
         local d = pn and Decided[pn]
         if not d or not d.freshGuestConfirm or d.done or (b ~= "Start" and b ~= "Center") then return false end
         if event.type == "InputEventType_FirstPress" then
-            Trace("[DDRRegister] fresh guest confirmation player=" .. tostring(pn))
             t.CodeMessageCommand(root, { Name = "Start", PlayerNumber = pn, freshGuestConfirm = true })
         end
         return true -- Repeat/Releaseは確認に使わず、native Codeへの流入も止める。

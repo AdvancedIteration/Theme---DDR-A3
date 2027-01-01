@@ -104,7 +104,6 @@ return Def.ActorFrame{
 		ShowCommand=function(s)
 			if not CanShow() then s:stoptweening():diffusealpha(0) return end
 			local filterLevel = FilterReadPref(pn)
-			Trace("[DangerFilter] pn=" .. tostring(pn) .. " filterLevel=" .. tostring(filterLevel))
 			if filterLevel == nil or filterLevel == "Off" or FilterGone() then
 				s:diffusealpha(0.5)
 			else

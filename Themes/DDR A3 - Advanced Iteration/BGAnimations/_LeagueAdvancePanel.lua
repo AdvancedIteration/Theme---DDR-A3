@@ -2,16 +2,12 @@
 --
 -- ログアウト画面(`ScreenDataSaveSummary`)で、**この回のプレイでアドバンスボーダーに届いた**
 -- プレイヤーにだけ出す(判定は `LeagueAdvanceCrossed(pn)`。Scripts/07 League.lua)。
--- 画像は `Graphics/GoldenLeague/advance_{gold,silver,bronze}.png`(408x252)。
--- **frame.png と丸ごと入れ替わる単独のパネル**(自前の金枠とタブを持つ)。
+-- 408x252 の筐体枠に、突破先ランク・選択言語別の内側を重ねる。
 -- 動き(中央から縦に展開 / 退場)は「開催中」「結果発表」のパネルと同じ。
 --
 -- クラスの画像: 「突破」はアドバンスボーダー(= 次のクラスへの線)への到達なので
 --   **越えた先のクラス**の画像(2026-09-17 ユーザー確定):
 --   所属なし → bronze / BRONZE → silver / SILVER → gold / GOLD(維持線)→ gold。
---   逆(今のクラス)にしたければ `ImageFor` の対応を 1 段ずらす。
--- 英語表示でも同じ画像(英語版の素材は無い。ユーザー確定)。
---
 -- 呼び方(位置・大きさ・描画順は**引数**で渡す。`..{ InitCommand = }` で上書きしない):
 --   LoadActor(THEME:GetPathB("", "_LeagueAdvancePanel"), pn,
 --             { x = .., y = .., zoom = 0.667, draworder = 200 })
@@ -21,20 +17,19 @@ local pn, opts = ...
 opts = opts or {}
 
 -- === 調整値 ==================================================================
-local IMG_W      = 408                     -- 画像の実寸で出す(frame.png と同じ幅)
-local IMG_Y      = 0                       -- フレーム中央からの縦のずれ(frame ローカル px)
 local OPEN_SEC   = opts.opensec or 0.1     -- 中央から広がる秒数(退場と同じ速さ)
 local OFF_SLEEP  = 0.3                     -- 退場: プロファイルのフレーム(BG01/BG02)と同じ
 local OFF_SEC    = 0.1
 
-local G = "GoldenLeague/"
+local G = "GoldenLeague/advance_"
+local frame = Model() == "blue_" and "White" or "Gold"
+local language = ({jp_="JP", en_="EN", kor_="KO"})[Language()] or "EN"
 
--- クラス(0..3)-> 画像名。IMPORTANT: `GoldenLeague/advance` は前方一致で 3 枚に当たるので**フルネーム**。
-local function ImageFor(rank)
+local function TargetRank(rank)
 	rank = tonumber(rank) or 0
-	if rank >= 2 then return "advance_gold.png" end     -- SILVER → GOLD / GOLD の維持線
-	if rank == 1 then return "advance_silver.png" end   -- BRONZE → SILVER
-	return "advance_bronze.png"                         -- 所属なし → BRONZE
+	if rank >= 2 then return "Gold" end
+	if rank == 1 then return "Silver" end
+	return "Bronze"
 end
 
 local t = Def.ActorFrame{
@@ -63,17 +58,19 @@ local t = Def.ActorFrame{
 }
 
 t[#t+1] = Def.Sprite{
+	Name = "Frame",
+	Texture = THEME:GetPathG("", G .. "Frame-" .. frame .. ".png"),
+	InitCommand=function(s) s:zoomto(408,252) end,
+}
+
+t[#t+1] = Def.Sprite{
 	Name = "Image",
-	InitCommand=function(s) s:xy(0, IMG_Y):visible(false) end,
+	-- 内側の左上は枠の左上から (21,36)。両レイヤーを親で一緒に伸縮する。
+	InitCommand=function(s) s:halign(0):valign(0):xy(21-204,36-126) end,
 	LeagueFillCommand=function(s, p)
-		local file = G .. ImageFor(p.d.rank)
-		local path = THEME:GetPathG("", file, true)
-		if not path or path == "" then
-			Trace("[LeagueAdvance] 画像が見つかりません: " .. file)
-			s:visible(false) return
-		end
-		s:Load(path)
-		s:zoomto(IMG_W, IMG_W * s:GetHeight() / s:GetWidth()):visible(true)
+		local file = G .. TargetRank(p.d.rank) .. "-" .. language .. ".png"
+		s:Load(THEME:GetPathG("", file))
+		s:zoomto(364,206)
 	end,
 }
 

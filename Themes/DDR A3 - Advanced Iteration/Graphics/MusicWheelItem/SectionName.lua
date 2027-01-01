@@ -22,8 +22,8 @@ local TITLE_PREFIX = "MUSIC SORT "   -- 曲名ソートの見出し("A" → "MUS
 local BPM_PREFIX   = "BPM SORT "     -- BPM ソートの見出し("140-159" -> "BPM SORT 140 ～")
 local RANK_PREFIX  = "CLEAR RANK "   -- クリアランクソートの見出し(" AAA x 3" -> "CLEAR RANK AAA x 3")
 -- IMPORTANT: 使うのは **U+FF5E(～ 全角チルダ)**。**U+301C(波ダッシュ)ではない。**
---   見出しフォント `_dfghsgothic-w9 20px` は U+007E(~) しか持たず、import 先の
---   `_notosansjp black 20px` が **U+FF5E** を持つ。**U+301C はどちらにも無い**ので、
+--   見出しフォント `Japanese/_dfghsgothic-w9 20px` は U+007E(~) しか持たず、import 先の
+--   `Japanese/_dfheiseigothic-w9 black 20px` が **U+FF5E** を持つ。**U+301C はどちらにも無い**ので、
 --   使うと `Common default` へフォールバックして**濁点のような字が下に付く**
 --   (2026-09-09 に実機で発生)。`docs/fonts-extra-chars.txt` は「入れる予定の一覧」であって、
 --   **生成後のフォントの中身は ini の Line を見て確かめること。**
@@ -86,6 +86,7 @@ local function SectionDisplayName(group, params)
 	-- 初回復元でもデータを組んだ画面のカテゴリを優先する。共有変数は他画面の準備でも変わる。
 	local category = params and params.CustomSongCategory
 		or (LEVEL_WHEEL_SETTING == true and CUSTOM_SONG_CATEGORY or nil)
+	if category == "CatEvent" and EVENT_SORT_ENABLE then return EventTitle(group) or group end
 	if category == "CatPickup" then return PickupDescription(group) or group end
 	if category == "Course" then return group end
 	if category == "CatSelection" then return SongAttributes.GetGroupName(group) end

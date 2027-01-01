@@ -81,11 +81,8 @@ if not GAMESTATE:IsCourseMode() then
 end
 -- 画像が無ければ従来の演出に落とす(起動を止めない)
 if mode == "flare" and THEME:GetPathG("", "_shared/message/" .. msgImage, true) == "" then
-	Trace("[StageMsg] ATTACK 画像が見つかりません: " .. msgImage .. " → 従来の演出")
 	mode = "encore"; msgImage = ToEnumShortString(sStage); bgImage = "BLUE"
 end
-Trace(string.format("[StageMsg] mode=%s image=%s bg=%s level=%s flare=%s",
-	mode, msgImage, bgImage, tostring(ManualExtraStageLevel), tostring(FlareMode)))
 
 ----------------------------------------------------------------------------
 -- DDR SELECTION の版スキン(→ docs/ddr-selection.md「段階 2a」)。ステージ名を版の画像(横長の帯)に差し替え、
@@ -161,8 +158,6 @@ if not selImage and mode == "normal" and type(DDRSelectionLoadingImage) == "func
 		local fontPath = ""
 		if fontName then pcall(function() fontPath = THEME:GetPathF("", fontName, true) end) end
 		local text = SelStageText()
-		Trace(string.format("[StageMsg] DDR SELECTION の NOW LOADING %s(ドア閉じ後 %.3f 秒)ステージ名=%s font=%s",
-			p, delay, text, (fontPath ~= "" and fontName or "なし")))
 		local t = Def.ActorFrame {
 			-- IMPORTANT: 子は diffuseshift で毎フレーム色を上書きするので、出現の遅延は**親の alpha**で行う
 			InitCommand=function(s) s:diffusealpha(delay > 0 and 0 or 1) end,
@@ -204,13 +199,11 @@ if selImage and type(DDRSelectionStageMotion) == "function" then
 	if ok and type(m) == "table" then selMotion = m end
 end
 if selImage and selMotion.motion == "none" then
-	Trace("[StageMsg] DDR SELECTION のステージ名は Doors 側で描く(none)")
 	return Def.ActorFrame {}
 end
 -- Inori 版(X2 / 2014)の 3 枚重ね。座標はこの子(親が xy 140,80 / zoom 0.667)の単位 = 1280 基準。出たら消さない(ゲームプレイ側の Doors が消す)
 if selImage and (selMotion.motion == "x2" or selMotion.motion == "2014") then
 	local D = (selMotion.delay or 3.8) + INTRO
-	Trace(string.format("[StageMsg] DDR SELECTION のステージ名(%s, delay %.2f) %s", selMotion.motion, D, selImage))
 	local cx, cy = SCREEN_CENTER_X, SCREEN_CENTER_Y + 5
 	if selMotion.motion == "x2" then
 		return Def.ActorFrame {
@@ -233,7 +226,6 @@ if selImage and (selMotion.motion == "x2" or selMotion.motion == "2014") then
 end
 if selImage and selMotion.motion == "fade" then
 	-- SuperNOVA2 原典(Stage_In): 中央で 0.132 秒待って 0.264 秒でフェードイン。消え方は X2 と同じ
-	Trace("[StageMsg] DDR SELECTION のステージ名(fade) " .. selImage)
 	return Def.ActorFrame {
 		Def.Sprite{
 			Texture=selImage,
@@ -247,7 +239,6 @@ if selImage and selMotion.motion == "fade" then
 	}
 end
 if selImage then
-	Trace("[StageMsg] DDR SELECTION のステージ名 " .. selImage)
 	return Def.ActorFrame {
 		Def.Sprite{
 			Texture=selImage,
@@ -284,14 +275,12 @@ if mode == "normal" and not GAMESTATE:IsCourseMode() and type(IsLCYLSong) == "fu
 	local ok, lcyl = pcall(IsLCYLSong, GAMESTATE:GetCurrentSong())
 	if ok and lcyl and THEME:GetPathG("", "_shared/message/ENJOY", true) ~= "" then
 		normalImage = "ENJOY"
-		Trace("[StageMsg] 適正レベル測定の曲なので ENJOY")
 	end
 end
 -- ゲストだけの HOW TO PLAY(Scripts/07 GuestHowToPlay.lua)も ENJOY DDR(2026-09-30 ユーザー指定)
 if mode == "normal" and type(GuestHowToPlayArmed) == "function" and GuestHowToPlayArmed()
 	and THEME:GetPathG("", "_shared/message/ENJOY", true) ~= "" then
 	normalImage = "ENJOY"
-	Trace("[StageMsg] ゲストの HOW TO PLAY なので ENJOY")
 end
 if mode == "normal" then
 return Def.ActorFrame {
@@ -359,8 +348,6 @@ else
 	redDoor = (tonumber(ManualExtraStageLevel) or 0) >= 2
 end
 local messageStay = ATTACK_STAY - (redDoor and RED_DOOR_EARLY_OUT or 0)
-Trace(string.format("[StageMsg] redDoor=%s messageOut=%.2f stay=%.2f",
-	tostring(redDoor), INTRO + ATTACK_WIDE_IN + ATTACK_WIDE_HOLD + ATTACK_SHRINK + messageStay + ATTACK_OUT, messageStay))
 return Def.ActorFrame {
 	-- 帯(BROWN / BLUE)。横幅いっぱいで止まり、文字と同じタイミングで縮む
 	Def.Sprite{

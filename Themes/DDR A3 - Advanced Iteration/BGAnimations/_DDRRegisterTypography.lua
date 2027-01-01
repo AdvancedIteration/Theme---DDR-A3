@@ -6,7 +6,7 @@ local zoom = 1 / 2.25
 local blue = type(Model) == "function" and Model() == "blue_"
 local goldMove, goldConfirm, blueConfirm = "F", "G", "E"
 local blueDirections = {"C", "D", "A", "B"} -- left, right, up, down
-local font = lang == "ko" and "_lcyl korean mixed 20px" or "_dfghsgothic-w9 20px"
+local font = lang == "ko" and "Korean/_ddrkorean mixed 20px" or "Japanese/_dfghsgothic-w9 20px"
 local inkHeight = lang == "ko" and 19 or 16
 
 local headings = {

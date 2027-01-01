@@ -69,8 +69,6 @@ return Def.ActorFrame{
 		-- decorations と background で GetX/GetY を突き合わせること。
 		local ox, oy = -1, -1
 		pcall(function() ox, oy = self:GetX(), self:GetY() end)
-		Trace(string.format("[Shock] ラベル層 %s active=%s 原点=(%.1f,%.1f)",
-			layer, tostring(self.active), ox, oy))
 	end,
 
 	ShockLabelShowMessageCommand = function(self, params)
@@ -80,7 +78,6 @@ return Def.ActorFrame{
 		if spr == nil then
 			if not warned then
 				warned = true
-				Trace("[Shock] ラベルが見つかりません(層 " .. layer .. ")")
 			end
 			return
 		end

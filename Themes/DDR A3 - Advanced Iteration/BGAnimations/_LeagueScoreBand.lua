@@ -111,7 +111,6 @@ if bandPath and bandPath ~= "" then
 		end,
 	}
 else
-	Trace("[LeagueBand] GoldenLeague/P*_GLScore.png が見つかりません")
 	t[#t+1] = Def.Actor{}
 end
 

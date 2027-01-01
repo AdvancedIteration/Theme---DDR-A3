@@ -9,7 +9,7 @@
 --   難易度パネル … ScreenSelectMusic overlay/TwoPartDiff(StartSelectingSteps を送ると読み込まれる)
 -- 部品の側には「自前ホイールが Set を流している間」だけ効く受け口がある(グローバル LEVEL_WHEEL_SETTING):
 --   GridPad.Apply(位置を決めない)/ SectionName(LEVEL SORT n)/ CategoryStyle.IsOpenLabel(レベルが開いている)/
---   BannerDef(CatSelectionだけ専用バナー・帯)/ WideLamp.LampFor(→ LevelSortFolderLamp)。
+--   BannerDef(広告バナーとCatSelection専用の帯)/ WideLamp.LampFor(→ LevelSortFolderLamp)。
 --
 -- 並びの規則(選曲画面の MusicWheel + GridPad.lua と同じ値):
 --   1 項目の縦送り 105 / 横 30(metrics [MusicWheel] ItemTransformFunction)、見出し → 1 行目 +20、最終行 → 次 +20 + 足りない列 x105、
@@ -22,18 +22,19 @@ local initialCourse = SELECTION_COURSE_ENABLE and
 	((PENDING_CATEGORY == "Course" or PENDING_CATEGORY == "Dan") and PENDING_CATEGORY
 	or ((CUSTOM_SONG_CATEGORY == "Course" or CUSTOM_SONG_CATEGORY == "Dan") and CUSTOM_SONG_CATEGORY)) or nil
 local initialCourseButton = initialCourse and PENDING_CATEGORY == initialCourse
-if PENDING_CATEGORY == "CatLevel" or PENDING_CATEGORY == "CatGenre" or PENDING_CATEGORY == "CatBpm" or PENDING_CATEGORY == "CatVersion" or PENDING_CATEGORY == "CatTitle" or (PICKUP_SORT_ENABLE and PENDING_CATEGORY == "CatPickup") or (SELECTION_SORT_ENABLE and PENDING_CATEGORY == "CatSelection") or (RANK_SORT_ENABLE and RankSortPlayer(PENDING_CATEGORY)) then CUSTOM_SONG_CATEGORY = PENDING_CATEGORY end
+if PENDING_CATEGORY == "CatLevel" or PENDING_CATEGORY == "CatGenre" or PENDING_CATEGORY == "CatBpm" or PENDING_CATEGORY == "CatVersion" or PENDING_CATEGORY == "CatTitle" or (EVENT_SORT_ENABLE and PENDING_CATEGORY == "CatEvent") or (PICKUP_SORT_ENABLE and PENDING_CATEGORY == "CatPickup") or (SELECTION_SORT_ENABLE and PENDING_CATEGORY == "CatSelection") or (RANK_SORT_ENABLE and RankSortPlayer(PENDING_CATEGORY)) then CUSTOM_SONG_CATEGORY = PENDING_CATEGORY end
 local GENRE = GENRE_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatGenre"
 local BPM = BPM_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatBpm"
 local VERSION = VERSION_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatVersion"
 local TITLE = TITLE_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatTitle"
+local EVENT = EVENT_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatEvent"
 local PICKUP = PICKUP_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatPickup"
 local SELECTION = SELECTION_SORT_ENABLE and CUSTOM_SONG_CATEGORY == "CatSelection"
 local RANK_PN = RANK_SORT_ENABLE and RankSortPlayer(CUSTOM_SONG_CATEGORY)
 local RANK = RANK_PN ~= nil and RANK_PN ~= false
-local SONG_SORT = GENRE or BPM or VERSION or TITLE or SELECTION or PICKUP
+local SONG_SORT = GENRE or BPM or VERSION or TITLE or SELECTION or PICKUP or EVENT
 local LABEL_SORT = SONG_SORT or RANK
-local CATEGORY = PICKUP and "CatPickup" or SELECTION and "CatSelection" or (RANK and RankSortCategory(RANK_PN) or (GENRE and "CatGenre" or (BPM and "CatBpm" or (VERSION and "CatVersion" or (TITLE and "CatTitle" or "CatLevel")))))
+local CATEGORY = EVENT and "CatEvent" or PICKUP and "CatPickup" or SELECTION and "CatSelection" or (RANK and RankSortCategory(RANK_PN) or (GENRE and "CatGenre" or (BPM and "CatBpm" or (VERSION and "CatVersion" or (TITLE and "CatTitle" or "CatLevel")))))
 -- 画面を読み直さずにソート種別を更新する。これらを読む描画・入力処理も同時に切り替わる。
 local function ConfigureCategory(name)
 	CUSTOM_SONG_CATEGORY, CATEGORY = name, name
@@ -41,14 +42,23 @@ local function ConfigureCategory(name)
 	BPM = BPM_SORT_ENABLE and name == "CatBpm"
 	VERSION = VERSION_SORT_ENABLE and name == "CatVersion"
 	TITLE = TITLE_SORT_ENABLE and name == "CatTitle"
+	EVENT = EVENT_SORT_ENABLE and name == "CatEvent"
 	PICKUP = PICKUP_SORT_ENABLE and name == "CatPickup"
 	SELECTION = SELECTION_SORT_ENABLE and name == "CatSelection"
 	RANK_PN = RANK_SORT_ENABLE and RankSortPlayer(name)
 	RANK = RANK_PN ~= nil and RANK_PN ~= false
-	SONG_SORT = GENRE or BPM or VERSION or TITLE or SELECTION or PICKUP
+	SONG_SORT = GENRE or BPM or VERSION or TITLE or SELECTION or PICKUP or EVENT
 	LABEL_SORT = SONG_SORT or RANK
 end
 local function Remember(entry)
+	if EVENT then
+		-- 同じ曲が複数のフォルダに入る。開催日や履歴で変わる連番は保存しない。
+		local master = GAMESTATE:GetMasterPlayerNumber()
+		local steps = master and GAMESTATE:GetCurrentSteps(master)
+		EVENT_SORT_LAST = {eventId=entry.eventId, songDir=entry.song:GetSongDir(),
+			diff=steps and steps:GetDifficulty() or entry.diff}
+		return
+	end
 	if PICKUP then PICKUP_SORT_LAST = entry elseif SELECTION then SELECTION_SORT_LAST = entry elseif RANK then RANK_SORT_LAST[RANK_PN] = entry elseif GENRE then GENRE_SORT_LAST = entry elseif BPM then BPM_SORT_LAST = entry elseif VERSION then VERSION_SORT_LAST = entry elseif TITLE then TITLE_SORT_LAST = entry else LEVEL_SORT_LAST = entry end
 end
 local function T(s) if LEVEL_SORT_ALL_TRACE ~= false then Trace("[LevelSortAll] " .. tostring(s)) end end
@@ -180,8 +190,8 @@ local function Step(a, b)
 	if a.kind == "card" and b.kind ~= "card" then d = STEP_Y * CARD_ROW_K + GAP_TAIL + ((3 - a.n % 3) % 3) * STEP_Y * CARD_ROW_K end
 	if a.kind ~= "cat" and b.kind == "cat" then d = d + CAT_GAP_HEAD end
 	if a.kind == "cat" and b.kind ~= "cat" then d = d + CAT_GAP_TAIL end
-	-- 閉じたDDR SELECTIONフォルダには広告バナーが付く。画像がない場合は余白も作らない。
-	if (SELECTION or PICKUP) and a.kind == "folder" and a.lv ~= openLv and FolderBanner and FolderBanner.ENABLE
+	-- 広告バナー付きの閉じた見出しだけ高さを増やす。画像がない場合は余白も作らない。
+	if (SELECTION or PICKUP or EVENT) and a.kind == "folder" and a.lv ~= openLv and FolderBanner and FolderBanner.ENABLE
 		and data and FolderBanner.PathFor(data.labels[a.lv]) then
 		d = d + (FolderBanner.BANNER_EXTRA or 0)
 	end
@@ -250,7 +260,7 @@ local function ClampView()
 	bannerFocusY = 0
 	-- Event folders focus the banner's upper-side arrows, not the header above it.
 	-- Scrolling the viewport keeps adjacent items spaced correctly; the rail X stays unchanged below.
-	if (SELECTION or PICKUP) and it and it.kind == "folder" and it.lv ~= openLv
+	if (SELECTION or PICKUP or EVENT) and it and it.kind == "folder" and it.lv ~= openLv
 		and FolderBanner and FolderBanner.ENABLE and data and FolderBanner.PathFor(data.labels[it.lv]) then
 		bannerFocusY = (FolderBanner.BANNER_CURSOR_Y or 0) * 2.2 * (FolderBanner.EVENT_SCALE or 1)
 	end
@@ -279,6 +289,8 @@ end
 local function Pos(v)
 	local it = Item(v)
 	local dy = YOf(v) - (viewY or YOf(V))
+	-- 選択中の拡大分だけ後続の見出しを押し下げ、次のイベント名が隠れるのを防ぐ。
+	if EVENT and bannerFocusY > 0 and v > V then dy = dy + (FolderBanner.EVENT_FOCUS_EXTRA or 0) end
 	local x, y = (dy + bannerFocusY) * STEP_X / STEP_Y, dy
 	if it.kind == "card" then
 		x = x + (it.col - 1) * GRID_COL_X
@@ -409,7 +421,7 @@ local function SyncFocus(silentDifficulty, preserveSteps)
 				end
 			end
 		end
-		Remember({ song = e.song, diff = remembered.diff, lv = remembered.meter })
+		Remember(EVENT and e or { song = e.song, diff = remembered.diff, lv = remembered.meter })
 	else
 		if GAMESTATE:GetCurrentSong() ~= nil then GAMESTATE:SetCurrentSong(nil) end
 		for _, pn in ipairs(focusPlayers) do
@@ -605,7 +617,7 @@ local function RevealOpenedFolder(lv, headerFrom)
 		local sl = slots[SlotIndexOf(V)]
 		if sl and sl.kind == "barOpen" then
 			local x,y = Pos(V)
-			header = {slot=sl,x=x,y=y,seconds=0.20}
+			header = {slot=sl,x=x,y=y,seconds=0.10}
 			sl.frame:stoptweening():xy(headerFrom.x,headerFrom.y)
 			sl.barOpen:playcommand("EventFolderOpenPrepare")
 		end
@@ -630,12 +642,13 @@ local function RevealOpenedFolder(lv, headerFrom)
 			if actor:GetDiffuseAlpha() < 0.99 then return end
 			request.frames = request.frames + 1
 			-- Allow one draw of the initial square, then prepare and grow immediately.
-			if request.frames < 2 or (header and dt > 0.05) then return end
+			if request.frames < 2 then return end
 			if header then
-				header.slot.frame:linear(header.seconds):xy(header.x,header.y)
-				header.slot.barOpen:playcommand("EventFolderOpen", {Seconds=header.seconds})
+				local delay=0.20
+				header.slot.frame:sleep(delay):accelerate(header.seconds):xy(header.x,header.y)
+				header.slot.barOpen:playcommand("EventFolderOpen", {Delay=delay,Seconds=header.seconds})
 			end
-			-- Reveal jackets alongside the header movement, without waiting for it.
+			-- Keep jacket loading independent of the header delay.
 			request.stage = "grow"
 		end
 		if request.stage == "grow" then
@@ -799,6 +812,20 @@ local function NearestLevel(lv)
 	return best
 end
 
+-- イベントIDを先に照合する。曲が外れたら同じ特集の先頭、特集が終わったら見出しに戻す。
+local function FindEventCard(eventId, songDir)
+	if type(eventId) ~= "string" or not data then return nil end
+	for _, lv in ipairs(data.levels) do
+		if data.labels[lv] == "event/" .. eventId then
+			local list = data.folders[lv]
+			for _, e in ipairs(list) do
+				if e.song:GetSongDir() == songDir then return e end
+			end
+			return list[1]
+		end
+	end
+end
+
 local function ChooseStart()
     if PICKUP and PICKUP_INITIAL_FOLDER then
         PICKUP_INITIAL_FOLDER=nil
@@ -844,6 +871,26 @@ local function ChooseStart()
 			else pcall(function() diff = GAMESTATE:GetPreferredDifficulty(master) end) end
 		end
 	end
+	if EVENT and not encore then
+		local saved
+		if PROFILE_SELECT_RESTORE and PROFILE_SELECT_RESTORE.category == CATEGORY then
+			saved = PROFILE_SELECT_RESTORE
+			PROFILE_SELECT_RESTORE, PROFILE_SELECT_RESTORE_APPLIED = nil, true
+		elseif not fromSort then
+			saved = EVENT_SORT_LAST
+		end
+		if saved then
+			local e = FindEventCard(saved.eventId, saved.songDir)
+			if e and master and e.song:GetSongDir() == saved.songDir and DIFF_ORD[saved.diff] then
+				GAMESTATE:SetPreferredDifficulty(master, saved.diff)
+			end
+			openLv = e and e.meter or nil
+			BuildItems()
+			V = (e and IndexOf(function(it) return it.kind == "card" and it.e == e end))
+				or IndexOf(function(it) return it.kind == "folder" end) or 1
+			return
+		end
+	end
 	if song == nil and PROFILE_SELECT_RESTORE and PROFILE_SELECT_RESTORE.category == CATEGORY then
 		local saved = PROFILE_SELECT_RESTORE
 		PROFILE_SELECT_RESTORE, PROFILE_SELECT_RESTORE_APPLIED = nil, true
@@ -865,7 +912,8 @@ local function ChooseStart()
 		return
 	end
 	local last
-	if PICKUP then last = PICKUP_SORT_LAST elseif SELECTION then last = SELECTION_SORT_LAST elseif RANK then last = RANK_SORT_LAST[RANK_PN] elseif GENRE then last = GENRE_SORT_LAST elseif BPM then last = BPM_SORT_LAST elseif VERSION then last = VERSION_SORT_LAST elseif TITLE then last = TITLE_SORT_LAST else last = LEVEL_SORT_LAST end
+	if EVENT then last = nil
+	elseif PICKUP then last = PICKUP_SORT_LAST elseif SELECTION then last = SELECTION_SORT_LAST elseif RANK then last = RANK_SORT_LAST[RANK_PN] elseif GENRE then last = GENRE_SORT_LAST elseif BPM then last = BPM_SORT_LAST elseif VERSION then last = VERSION_SORT_LAST elseif TITLE then last = TITLE_SORT_LAST else last = LEVEL_SORT_LAST end
 	if song == nil and not fromSort and last ~= nil then
 		song, diff, lv, why = last.song, last.diff, last.lv, "前回"
 	end
@@ -990,6 +1038,7 @@ local function LiveSortBuilder(name)
 	if name == "CatBpm" and BPM_SORT_ENABLE then return BpmSortBuild end
 	if name == "CatVersion" and VERSION_SORT_ENABLE then return VersionSortBuild end
 	if name == "CatTitle" and TITLE_SORT_ENABLE then return TitleSortBuild end
+	if name == "CatEvent" and EVENT_SORT_ENABLE then return EventSortBuild end
 	if name == "CatPickup" and PICKUP_SORT_ENABLE then return PickupSortBuild end
 	if name == "CatSelection" and SELECTION_SORT_ENABLE then return SelectionSortBuild end
 	if RANK_SORT_ENABLE and RankSortPlayer(name) then
@@ -1020,6 +1069,9 @@ local function SameSortData(a, b)
 end
 local function SwitchSort(name, keepSong)
 	if not LIVE_SORT_SWITCH then return false end
+	if name == "CatEvent" and (not EVENT_SORT_ENABLE or not CanSelectCategory(name)) then
+		name, keepSong = "CatVersion", false
+	end
 	local builder = LiveSortBuilder(name)
 	if type(builder) ~= "function" then return false end
 	local ok, nextData = pcall(function() return FilterCatalog(builder()) end)
@@ -1034,7 +1086,7 @@ local function SwitchSort(name, keepSong)
 	local it = Item(V)
 	local wasCourse = courseActive
 	local unchanged = not wasCourse and name == CATEGORY and SameSortData(data, nextData)
-	if keepSong and it and it.kind == "card" then
+	if keepSong and it and it.kind == "card" and not EVENT then
 		unchanged = unchanged and it.e.diff == diff and it.e.steps == steps
 	end
 	if keepSong and unchanged then
@@ -1058,7 +1110,14 @@ local function SwitchSort(name, keepSong)
 	MODEMENU_OPEN_CATEGORY, MODEMENU_PENDING = nil, nil
 	CATEGORY_COLUMN_PHASE, PENDING_CATEGORY = nil, nil
 	openLv, pressed = nil, {}
-	local entry = keepSong and FindEntry(song, diff, nil) or nil
+	local entry
+	if keepSong then
+		if EVENT and not wasCourse and it and it.kind == "card" and it.e.eventId then
+			entry = FindEventCard(it.e.eventId, it.e.song:GetSongDir())
+		else
+			entry = FindEntry(song, diff, nil)
+		end
+	end
 	if entry then openLv = entry.meter end
 	BuildItems()
 	V = (entry and IndexOf(function(x) return x.kind == "card" and x.e == entry end))
@@ -1278,6 +1337,7 @@ HandleCategory = function(name)
 	if name == "CatBpm" and BPM_SORT_ENABLE then BpmSortGo(); return end
 	if name == "CatVersion" and VERSION_SORT_ENABLE then VersionSortGo(); return end
 	if name == "CatTitle" and TITLE_SORT_ENABLE then TitleSortGo(); return end
+	if name == "CatEvent" and EVENT_SORT_ENABLE then EventSortGo(); return end
 	if name == "CatPickup" and PICKUP_SORT_ENABLE then PickupSortGo(); return end
 	if name == "CatSelection" and SELECTION_SORT_ENABLE then SelectionSortGo(); return end
 	if RANK_SORT_ENABLE and RankSortPlayer(name) then RankSortGo(name); return end
@@ -1333,12 +1393,12 @@ end
 local function ToggleFolder(lv)
 	local opening = (openLv ~= lv)
 	local headerFrom
-	local eventFolder = (SELECTION or PICKUP) and FolderBanner and FolderBanner.ENABLE
+	local eventFolder = (SELECTION or PICKUP or EVENT) and FolderBanner and FolderBanner.ENABLE
 		and data and FolderBanner.PathFor(data.labels[lv])
 	if eventFolder then
 		if opening then
-			local sl=slots[SlotIndexOf(V)]
-			if sl and sl.kind=="folder" then headerFrom={x=sl.frame:GetX(),y=sl.frame:GetY()} end
+			local x,y=Pos(V)
+			headerFrom={x=x,y=y}
 		else
 			for _,sl in ipairs(slots) do
 				if sl.kind=="barOpen" and sl.v and Item(sl.v).lv==lv then
@@ -1603,7 +1663,8 @@ local function ApplyStyleInternal(request)
 	if cur ~= "single" and cur ~= "double" then return false end
 	local target = cur == "double" and "single" or "double"
 	local oldData, selected, savedMenu = data, Item(V), modeSaved
-	local closePickup = PICKUP and openLv ~= nil
+	local closeFolder = PICKUP and openLv ~= nil
+	local oldCategory = CATEGORY
 	local oldCategories = catNames
 	local oldCardLayout = not courseActive and StyleCardLayout() or nil
 	local oldSong = GAMESTATE:GetCurrentSong()
@@ -1645,7 +1706,10 @@ local function ApplyStyleInternal(request)
 		SwitchCourse(name, false, true, false, request)
 		if not courseActive then Rollback(); SyncFocus(); return false end
 	else
-		if PICKUP and not PickupStyleAllowed() then
+		if EVENT and not CanSelectCategory("CatEvent") then
+			ConfigureCategory("CatVersion")
+			closeFolder = true
+		elseif PICKUP and not PickupStyleAllowed() then
 			-- Focus the next available sort beside Pickup, rather than restoring a song in an unrelated folder.
 			local nextCategory
 			for i, name in ipairs(oldCategories) do
@@ -1658,16 +1722,21 @@ local function ApplyStyleInternal(request)
 				end
 			end
 			ConfigureCategory(nextCategory or "CatVersion")
-			closePickup = true
+			closeFolder = true
 		end
 		local builder = LiveSortBuilder(CATEGORY)
 		local built, nextData = pcall(function() return FilterCatalog(builder()) end)
 		if not built or type(nextData) ~= "table" or type(nextData.levels) ~= "table" or type(nextData.folders) ~= "table" then
+			ConfigureCategory(oldCategory)
 			Rollback(); T("スタイル一覧の構築失敗(元のスタイルを維持): " .. tostring(nextData)); return false
 		end
 		data, LEVEL_SORT_VIEW = nextData, nextData
 		folderLampCache, pressed = {}, {}
 		catNames = LevelSortCategoryNames()
+		if oldCategory == "CatEvent" and not EVENT then
+			if modeFrom == oldCategory then modeFrom, MODEMENU_OPEN_CATEGORY = CATEGORY, CATEGORY end
+			if type(SaveLastCategory) == "function" then SaveLastCategory(CATEGORY) end
+		end
 		local function NewFolder(lv)
 			if lv == nil then return nil end
 			if LABEL_SORT and oldData and oldData.labels then
@@ -1679,6 +1748,7 @@ local function ApplyStyleInternal(request)
 		end
 		local function NearestChart(oldItem)
 			if not oldItem or oldItem.kind ~= "card" then return nil end
+			if EVENT then return FindEventCard(oldItem.e.eventId, oldItem.e.song:GetSongDir()) end
 			local best, distance = nil, math.huge
 			for _, lv in ipairs(data.levels) do
 				for _, e in ipairs(data.folders[lv]) do
@@ -1696,19 +1766,26 @@ local function ApplyStyleInternal(request)
 			local e = NearestChart(savedMenu.it)
 			savedMenu.openLv = e and e.meter or NewFolder(savedMenu.openLv)
 			if e then savedMenu.it = { kind = "card", e = e }
+			elseif EVENT and savedMenu.it and savedMenu.it.kind ~= "cat" then
+				local lv = savedMenu.it.kind == "folder" and NewFolder(savedMenu.it.lv)
+				if not lv then savedMenu.openLv = nil end
+				savedMenu.it = { kind = "folder", lv = lv or data.levels[1] }
 			elseif savedMenu.it and savedMenu.it.kind == "folder" then
 				savedMenu.it = { kind = "folder", lv = NewFolder(savedMenu.it.lv) }
 			end
 		end
-		if closePickup then
+		local lostEvent = EVENT and selected and selected.kind ~= "cat" and not NewFolder(selected.lv)
+		if lostEvent then openLv = nil end
+		if closeFolder then
 			openLv = nil
 			selected = { kind = "cat", name = CATEGORY }
 			if savedMenu then savedMenu.openLv, savedMenu.it = nil, selected end
 		end
-		local e = not closePickup and not modeMenu and NearestChart(selected) or nil
-		openLv = not closePickup and (e and e.meter or NewFolder(openLv)) or nil
+		local e = not closeFolder and not modeMenu and NearestChart(selected) or nil
+		openLv = not closeFolder and (e and e.meter or NewFolder(openLv)) or nil
 		BuildItems()
 		V = (e and IndexOf(function(it) return it.kind == "card" and it.e == e end))
+			or (lostEvent and IndexOf(function(it) return it.kind == "folder" end))
 			or (selected and selected.kind == "card" and openLv and IndexOf(function(it) return it.kind == "card" and it.lv == openLv end))
 			or (selected and selected.kind == "folder" and IndexOf(function(it) return it.kind == "folder" and it.lv == NewFolder(selected.lv) end))
 			or (selected and selected.kind == "cat" and IndexOf(function(it) return it.kind == "cat" and it.name == selected.name end))
@@ -1761,7 +1838,6 @@ local function HandleShortcut(action, pn)
 	if action == "DifficultyEasier" or action == "DifficultyHarder" then
 		if pn and GAMESTATE:IsHumanPlayer(pn) then
 			FootDiffChange(pn, action == "DifficultyEasier" and -1 or 1)
-			Trace("[DifficultyShortcut] screen="..SCREEN_NAME.." player="..tostring(pn).." action="..action)
 		end
 		return true
 	end
@@ -1913,7 +1989,6 @@ local wheel = Def.ActorFrame{
         if courseActive or phase~="list" then return end
         if s.selectionOptionsBlink then s:SetUpdateFunction(nil);s.selectionOptionsBlink=nil end
         s:stoptweening():visible(true):diffusealpha(1)
-        Trace(string.format("[SelectionOptionsVisual] song-return t=%.3f", GetTimeSinceStart()))
         Refresh(false)
         FlashSlotsAfterRefresh(function(it) return it and it.kind~="cat" end)
         for _,sl in ipairs(slots) do
@@ -2045,6 +2120,14 @@ local brain = Def.ActorFrame{
 		pendingStyle = nil
 		folderLampCache = {}
 		SHORTCUTS = (type(ShortcutTables) == "function") and ShortcutTables() or nil
+		if EVENT_SORT_ENABLE and type(EventRefresh) == "function" then EventRefresh() end
+		if (CUSTOM_SONG_CATEGORY == "CatEvent" or PENDING_CATEGORY == "CatEvent")
+			and (not EVENT or not CanSelectCategory("CatEvent")) then
+			ConfigureCategory("CatVersion")
+			if PROFILE_SELECT_RESTORE and PROFILE_SELECT_RESTORE.category == "CatEvent" then
+				PROFILE_SELECT_RESTORE, PROFILE_SELECT_RESTORE_APPLIED = nil, true
+			end
+		end
 		if PICKUP and not CanSelectCategory("CatPickup") then ConfigureCategory("CatVersion") end
 		catNames = (type(LevelSortCategoryNames) == "function") and LevelSortCategoryNames() or {}
 		categoryPhase = CATEGORY_COLUMN_PHASE or 0
@@ -2058,8 +2141,9 @@ local brain = Def.ActorFrame{
 			for _, pn in ipairs(Humans()) do GAMESTATE:SetPreferredDifficulty(pn, firstDiff) end
 			T("開始(ゲスト難易度) " .. firstDiff)
 		end
-		data = (type(LevelSortAllBuild) == "function") and LevelSortAllBuild() or nil
-		if PICKUP then data = PickupSortBuild() elseif SELECTION then data = SelectionSortBuild() elseif RANK then data = RankSortBuild(RANK_PN) elseif GENRE then data = GenreSortBuild() elseif BPM then data = BpmSortBuild() elseif VERSION then data = VersionSortBuild() elseif TITLE then data = TitleSortBuild() end
+		if not EVENT then data = (type(LevelSortAllBuild) == "function") and LevelSortAllBuild() or nil end
+		if EVENT then data = EventSortBuild()
+		elseif PICKUP then data = PickupSortBuild() elseif SELECTION then data = SelectionSortBuild() elseif RANK then data = RankSortBuild(RANK_PN) elseif GENRE then data = GenreSortBuild() elseif BPM then data = BpmSortBuild() elseif VERSION then data = VersionSortBuild() elseif TITLE then data = TitleSortBuild() end
 		data = FilterCatalog(data)
 		LEVEL_SORT_VIEW = data
 		if data == nil then T("一覧を作れません(スタイル未確定 / Scripts が古い)") end
@@ -2178,7 +2262,6 @@ local brain = Def.ActorFrame{
 		local action = B2LKeypadTestAction(params.Key,pn)
 		if not action then return end
 		pendingLR = nil
-		Trace("[B2LKeypadAction] screen="..SCREEN_NAME.." side="..params.Side.." key="..tostring(params.Key).." action="..action)
 		HandleShortcut(action,pn)
 	end,
 	CodeMessageCommand = function(s, params)
@@ -2214,6 +2297,11 @@ local brain = Def.ActorFrame{
 		for _, pn in ipairs(Humans()) do
 			local st = GAMESTATE:GetCurrentSteps(pn)
 			if st then pcall(function() GAMESTATE:SetPreferredDifficulty(pn, st:GetDifficulty()) end) end
+		end
+		if EVENT then
+			local current = Item(V)
+			if current and current.kind == "card" then Remember(current.e) end
+			return
 		end
 		local lv = nil
 		if steps and data then

@@ -83,7 +83,6 @@ if INTRO_MOVIE then
 	local function MovieRate(s, r)
 		pcall(function() local tex = s:GetTexture(); if tex and tex.rate then tex:rate(r) end end)
 		if type(ProductFamily)=="function" and ProductFamily()=="ITGmania" then
-			Trace("[MovieCompat] intro rate="..tostring(r).." delay="..tostring(mdelay).." movie="..tostring(INTRO_MOVIE))
 		end
 	end
 	t[#t+1] = Def.Sprite{
@@ -93,7 +92,6 @@ if INTRO_MOVIE then
 			if ITG_FIRST_FRAME_GUARD then s:diffusealpha(0) end
 			s:Load(INTRO_MOVIE)
 			if type(ProductFamily)=="function" and ProductFamily()=="ITGmania" then
-				Trace("[MovieCompat] intro loadSeconds="..tostring(GetTimeSinceStart()-loadStart).." movie="..tostring(INTRO_MOVIE))
 			end
 			s:FullScreen()
 			if s.SetSecondsIntoAnimation then pcall(function() s:SetSecondsIntoAnimation(0) end) end
@@ -116,7 +114,6 @@ if INTRO_MOVIE then
 			-- would otherwise stay transparent until the intro has finished.
 			s:stoptweening():diffusealpha(1)
 			s:sleep(math.max(0, INTRO + 1.0 - mdelay - firstFrameDelay))
-			Trace("[MovieFirstFrame] intro reveal allowance="..firstFrameDelay.." movie="..tostring(INTRO_MOVIE))
 		end,
 	};
 	if INTRO_SOUND then
@@ -174,11 +171,8 @@ if INTRO_MOVIE then
 					end)
 				end,
 			};
-			Trace(string.format("[DDRSelection] 映像を音へ同期 %.2f 秒ごと(音の待ち %.2f / ずらし %.2f)",
-				severy, sdelay, bias))
 		end
 	end
-	Trace("[DDRSelection] 導入ムービー " .. tostring(INTRO_MOVIE) .. " 音=" .. tostring(INTRO_SOUND) .. " 遅延=" .. tostring(INTRO))
 end
 
 t[#t+1] = Def.ActorFrame{
@@ -260,7 +254,6 @@ t[#t+1] = Def.ActorFrame{
 		-- DDR SELECTION の版スキン中は A3 の JacketSound を鳴らさない(2026-09-20 ユーザー指定)
 		if type(DDRSelectionSuppressJacketSound) == "function" and DDRSelectionSuppressJacketSound() then return end
 		SOUND:PlayOnce(THEME:GetPathS("ScreenStageInformation","JacketSound"))
-		Trace('[StageInformationAudio] played JacketSound on ScreenStageInformation')
 	end,
 };
 

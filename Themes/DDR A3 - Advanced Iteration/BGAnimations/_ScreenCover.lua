@@ -21,7 +21,7 @@
 -- IMPORTANT: 閉じたまま戻れなくなると操作不能に見えるので、HOLD_LIMIT 秒で必ず開く保険を入れてある。
 
 -- ---- 調整値 ------------------------------------------------------------------
-local TRACE = true
+local TRACE = false
 
 local DOOR_CLOSE  = 0.25   -- ドアが閉じる時間
 local DOOR_OPEN   = 0.25   -- ドアが開く時間
@@ -120,7 +120,6 @@ return Def.ActorFrame{
 
 	ForceOpenCommand = function(self)
 		if C.phase ~= "held" then return end
-		Trace("[ScreenCover] 保つ上限に達したので開けます(行き先 " .. tostring(C.openOn) .. " に着きませんでした)")
 		self:queuecommand("OpenNow")
 	end,
 

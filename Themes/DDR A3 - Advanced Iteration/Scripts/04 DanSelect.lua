@@ -43,12 +43,13 @@ end
 -- CategorySortOrder() を引いて ChangeSort() を呼ぶ。
 -- =============================================================
 
--- 並びは本家に合わせる(2026-09-09 ユーザー指定)。左上から**交互に**:
---   曲名 / ジャンル / バージョン / クリアランク / BPM / レベル / コース / 段位
--- (Course と Dan は下の CustomWheelItems が末尾に足す)
--- エンジンTopGradesにはP1/P2派生が無いが、自前RankSortでは各側の個人記録を分ける。
--- CatSelection = DDR SELECTION(SortOrder_Preferred。Other/SongManager PreferredSongs.txt の 7 フォルダ。→ docs/ddr-selection.md)
-CATEGORY_ITEMS = { "CatTitle", "CatGenre", "CatVersion", "CatSelection", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatPickup" }
+-- 同時押し・選曲・コースで共通の順。段位がコース内にある版では Dan は非表示。
+-- CATEGORY_ITEMS は曲カテゴリだけの一覧（前回ソートの復元にも使う）。
+MODEMENU_ORDER = { "CatTitle", "CatGenre", "CatVersion", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatSelection", "Course", "CatEvent", "Dan", "CatPickup" }
+CATEGORY_ITEMS = {}
+for _, name in ipairs(MODEMENU_ORDER) do
+	if name ~= "Course" and name ~= "Dan" then CATEGORY_ITEMS[#CATEGORY_ITEMS+1] = name end
+end
 
 -- 並び替えではなく画面遷移になる項目
 CATEGORY_SCREENS = {
@@ -62,6 +63,7 @@ CATEGORY_SCREENS = {
 -- ばらばらの判定にならないよう、ここに集約する。
 COURSE_GROUP_ENABLE = true
 function CanSelectCategory(name)
+	if name == "CatEvent" then return EVENT_SORT_ENABLE == true and type(EventHasCandidates) == "function" and EventHasCandidates() end
 	if name == "CatPickup" then return type(PickupHasCandidates)=="function" and PickupHasCandidates() end
 	if name == "CatRankP1" then return GAMESTATE:IsPlayerEnabled(PLAYER_1) end
 	if name == "CatRankP2" then return GAMESTATE:IsPlayerEnabled(PLAYER_2) end
@@ -248,21 +250,15 @@ function CustomWheelItems()
 	-- 前回のソート(LastCategory)は入場後に InputHandler の RestoreSortCommand が当て直す。
 	-- あちらは別のソートなので新しく一覧が組まれ、そちらも正しい並びになる。
 	local opened = CATEGORY_OPENING or CurrentCategoryName() or EntryCategoryName()
-
-	for _, name in ipairs(CATEGORY_ITEMS) do
-		if name ~= opened and name ~= "CatPickup" and CanSelectCategory(name) then names[#names+1] = name end
+	for _, name in ipairs(MODEMENU_ORDER) do
+		if name ~= opened and CanSelectCategory(name) then names[#names+1] = name end
 	end
-	if CanSelectCategory("Course") then names[#names+1] = "Course" end
-	if CanSelectCategory("Dan")    then names[#names+1] = "Dan"    end
-	if opened ~= "CatPickup" and CanSelectCategory("CatPickup") then names[#names+1] = "CatPickup" end
 	-- 開いているカテゴリは最後 = 最初のフォルダの直上
 	if opened ~= nil and CanSelectCategory(opened) then names[#names+1] = opened end
 
 	CUSTOM_WHEEL_ITEMS_LAST = table.concat(names, ",")
 	-- 切り分け用: ログイン直後は sort=nil で opened が EntryCategoryName() 由来になる。
 	-- ここで出た並びが、そのソートのキャッシュとして画面を出るまで固定される。
-	Trace(string.format("[Category] CustomWheelItems sort=%s opened=%s -> %s",
-		tostring(GAMESTATE:GetSortOrder()), tostring(opened), CUSTOM_WHEEL_ITEMS_LAST))
 	return CUSTOM_WHEEL_ITEMS_LAST
 end
 
@@ -286,8 +282,6 @@ function ApplyCategorySort(mw, name, sort)
 	--   さらに changed=true まで出る          = ホイールも組み直された(表示が変わる)
 	-- 「CustomWheelItems は増えるのに表示が変わらない」ときは ChangeSort が
 	-- false を返している(下の同じソート対策を参照)。
-	Trace(string.format("[Category] open name=%s sort=%s reorder=%s",
-		tostring(name), tostring(sort), tostring(CATEGORY_REORDER)))
 
 	-- 組み直しに失敗したときに戻すための、エンジンが実際に使っている順序
 	local before = CUSTOM_WHEEL_ITEMS_LAST
@@ -328,7 +322,6 @@ function ApplyCategorySort(mw, name, sort)
 		-- 組み直されていない = metric とエンジンがズレている。そのままだと
 		-- InputHandler の SelectedCategory() と GridPad の行揃えが壊れるので、
 		-- **エンジンが実際に使っている順序**(呼ぶ前の値)へ戻す。並べ直しは諦める。
-		Trace("[Category] 組み直されなかった。一覧を呼ぶ前の順序へ戻す: " .. tostring(before))
 		CUSTOM_WHEEL_ITEMS_LAST = before
 		return false
 	end
@@ -367,7 +360,6 @@ function ModeMenuItems()
 	-- IMPORTANT: 5 項目(奇数)になる。ボタンの重なり(→ docs/category.md)は実機で確認する
 	if type(LevelSortAllUse) == "function" and LevelSortAllUse() then table.remove(names) end
 	local list = table.concat(names, ",")
-	Trace("[Category] ModeMenuItems -> " .. list)
 	return list
 end
 
@@ -377,7 +369,6 @@ end
 --   コース / 段位 は ScreenSelectLevel へ MODEMENU_PENDING を渡して移る)。エンジン内蔵の ModeMenu は使わない。
 MODEMENU_CUSTOM = true   -- false でエンジン内蔵の ModeMenu(旧経路)に戻す(切り分け用)
 MODEMENU_PENDING = nil   -- 別の画面から ScreenSelectLevel の ModeMenu へ移るときのカテゴリ名
-MODEMENU_ORDER = { "CatTitle", "CatGenre", "CatVersion", "CatRankP1", "CatRankP2", "CatBpm", "CatLevel", "CatSelection", "Course", "Dan", "CatPickup" }
 function ModeMenuNames()
 	local names = {}
 	for _, name in ipairs(MODEMENU_ORDER) do
@@ -394,8 +385,6 @@ end
 function ApplyModeMenuSort(mw)
 	if mw == nil then return false end
 	local ok, changed = pcall(function() return mw:ChangeSort("SortOrder_ModeMenu") end)
-	Trace(string.format("[Category] ModeMenu へ切り替え ok=%s changed=%s",
-		tostring(ok), tostring(changed)))
 	if not ok then return false end
 	curFolder = ""
 	return changed and true or false

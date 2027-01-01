@@ -1,3 +1,4 @@
+local lessonDemo = ... == "lesson-demo"
 local yval = SCREEN_BOTTOM-38
 -- 曲名 / アーティストの文字だけを上下に動かす量(枠はそのまま)。2026-09-27 ユーザー指定
 --   A3: 画面で 2px 上へ(3px → 実機で 1px 戻した)。TextBanner は zoom 0.67 の内側なので内側の単位で 2 / 0.67 = 3.0
@@ -178,7 +179,6 @@ do
 		pcall(function() bt = THEME:GetPathB("ScreenGameplay", "decorations/ScoreFrame/DDRSelection/" .. skin .. "/bottom", true) end)
 		pcall(function() fn = THEME:GetPathF("", I.numFont, true) end)
 		if fr ~= "" and bt ~= "" and fn ~= "" then
-			Trace("[DDRSelection] スコア枠(Inori 版) skin=" .. skin)
 			local frameY = SCREEN_BOTTOM - 42 * K
 			local t = Def.ActorFrame{}
 			-- 中央の枠と曲名
@@ -286,7 +286,6 @@ do
 			end
 			return t
 		else
-			Trace("[DDRSelection] スコア枠(Inori 版)の素材が揃っていないので従来のまま skin=" .. skin)
 		end
 	end
 end
@@ -329,7 +328,6 @@ do
 		local fr = ""
 		if T.frame then pcall(function() fr = THEME:GetPathB("ScreenGameplay", "decorations/ScoreFrame/DDRSelection/" .. skin .. "/" .. T.frame, true) end) end
 		if (T.labelFont == nil or f1 ~= "") and f2 ~= "" and (T.frame == nil or fr ~= "") then
-			Trace("[DDRSelection] スコア枠(文字だけ) skin=" .. skin)
 			local t = Def.ActorFrame{}
 			if fr ~= "" then
 				t[#t+1] = Def.Sprite{ Texture=fr, InitCommand=function(s)
@@ -545,7 +543,6 @@ do
 			end
 			return t
 		else
-			Trace("[DDRSelection] スコア枠のフォントが無いので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -563,9 +560,7 @@ do
 		end
 		if ok then
 			SKIN, SKIN_DIR = SKIN_DIM[skin], dir
-			Trace("[DDRSelection] スコア枠 skin=" .. skin)
 		else
-			Trace("[DDRSelection] スコア枠の素材が揃っていないので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -657,13 +652,11 @@ local t = Def.ActorFrame{
     CurrentSongChangedMessageCommand=function(s) s:queuecommand("Set") end,
 };	
 
-if not GAMESTATE:IsDemonstration() then
+if not lessonDemo and not GAMESTATE:IsDemonstration() then
 t[#t+1] = Def.ActorFrame{
     InitCommand=function(s) s:draworder(99) end,
     Def.ActorFrame{
         Name="TextBanner",
-        -- Lesson by DJ を背景の本家の動画で遊ぶ回は曲名を動画のものに任せる(Scripts/07 DanceStages.lua の LessonByDJMovie)
-        Condition = not ((type(LessonByDJMovie) == "function") and LessonByDJMovie() ~= nil),
         InitCommand=function(s)
             s:xy(_screen.cx,yval):zoom(0.67)
             -- SINGLE の CENTER ではプレイしていない側の半分へ
@@ -680,7 +673,7 @@ t[#t+1] = Def.ActorFrame{
             CurrentSongChangedMessageCommand=function(s)
                 local song = GAMESTATE:GetCurrentSong()
                 if song then
-                     s:settext(GetSongName(song))
+                     s:settext(song and GetSongName(song) or "")
                 end
             end,
         };
@@ -691,7 +684,7 @@ t[#t+1] = Def.ActorFrame{
             CurrentSongChangedMessageCommand=function(s)
                 local song = GAMESTATE:GetCurrentSong()
                 if song then
-                    s:settext(GetArtistName(song))
+                    s:settext(song and GetArtistName(song) or "")
                 end
             end,
         }
@@ -700,27 +693,37 @@ t[#t+1] = Def.ActorFrame{
 end
 
 --Players
-for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
+-- ScreenAttract supplies the Beginner chart metadata and local score events.
+-- The A3 layout, fonts, meter positioning and RollingNumbers are shared.
+local players = lessonDemo and {PLAYER_1,PLAYER_2} or GAMESTATE:GetEnabledPlayers()
+for _,pn in pairs(players) do
+    local function chart()
+        if lessonDemo then return "Difficulty_Beginner", 1 end
+        local steps = GAMESTATE:GetCurrentSteps(pn)
+        if not steps then return end
+        return steps:GetDifficulty(), tonumber((type(LevelConvertMeter)=="function" and LevelConvertMeter(steps,nil)) or steps:GetMeter())
+    end
+    local function reverse() return not lessonDemo and IsReverse(pn) end
     t[#t+1] = Def.ActorFrame{
         InitCommand=function(s) s:y(144):draworder(10):zoom(0.67):x(pn==PLAYER_1 and SCREEN_LEFT+128 or SCREEN_RIGHT-128) end,
         Def.ActorFrame{
             InitCommand=function(s)
-                s:y(IsReverse(pn) and SCREEN_TOP-143 or (yval-29)):zoomx(1.02)
-				s:x(IsReverse(pn) and (pn==PLAYER_1 and 24 or -22) or 0) end,
+                s:y(reverse() and SCREEN_TOP-143 or (yval-29)):zoomx(1.02)
+				s:x(reverse() and (pn==PLAYER_1 and 24 or -22) or 0) end,
 			--Graphic
 			Def.ActorFrame{
 			InitCommand=function(s) s:xy(pn==PLAYER_1 and 0 or 0,-5) end,
 				Def.Sprite{
 					Texture=Model().."name",
 					InitCommand=function(s) 
-                        s:rotationx(IsReverse(pn) and 180 or 0)
+                        s:rotationx(reverse() and 180 or 0)
 						s:x(75)
 					end,
 				};
 				Def.Sprite{
 					Texture=Model().."diff",
 					InitCommand=function(s) 
-						s:rotationx(IsReverse(pn) and 180 or 0)
+						s:rotationx(reverse() and 180 or 0)
 						s:x(-80)
 					end,
 				};
@@ -728,9 +731,10 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 			Def.BitmapText{
             Font="scorename",
             InitCommand=function(s)
+				if lessonDemo then s:visible(false) return end
 				s:settext(ShowBPMDisplay()==true and "BPM" or (string.upper(PROFILEMAN:GetPlayerName(pn)))):diffuse(color("#feec0a"))
 				s:x(pn==PLAYER_1 and (ShowBPMDisplay()==true and 40 or 80) or (ShowBPMDisplay()==true and 40 or 77)):zoom(0.72):maxwidth(180)
-				s:y(IsReverse(pn) and -6 or -2)
+				s:y(reverse() and -6 or -2)
             end,
         };
             Def.ActorFrame{
@@ -740,9 +744,8 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
                     Font="_commador extended 32px",
                     InitCommand=function(s) s:halign(1):zoomy(0.6):zoomx(0.76):playcommand("Set") end,
                     SetCommand=function(s)
-                         local steps = GAMESTATE:GetCurrentSteps(pn)
-                        if not steps then return end
-                        local diff = steps:GetDifficulty()
+                         local diff, meter = chart()
+                        if not diff then return end
                         local sDifficulty = ToEnumShortString( diff );
                         if diff then
                             s:settext(THEME:GetString("CustomDifficulty",sDifficulty))
@@ -750,7 +753,7 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
                             if sDifficulty == 'Edit' then
                                 s:maxwidth(126)
                             end
-                            local meter = tonumber(((type(LevelConvertMeter)=="function") and LevelConvertMeter(GAMESTATE:GetCurrentSteps(pn), nil) or GAMESTATE:GetCurrentSteps(pn):GetMeter()))
+
                             local sDiffWidth = 0;
 		                    local sMeterWidth = 0;
 
@@ -779,18 +782,18 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
                             local totalWidth = sDiffWidth+sMeterWidth;
                             local additionXPos = totalWidth/2-42;
                             s:x(25+additionXPos)
-							s:y(IsReverse(pn) and -6 or -1.5)
+							s:y(reverse() and -6 or -1.5)
                         end
                     end
                 };
 				--Number
                 Def.BitmapText{
                     Font="_impact 32px",
-                    InitCommand=function(s) s:halign(0):zoomx(1):zoomx(0.9):zoomy(0.68) end,
+                    InitCommand=function(s) s:halign(0):zoomx(1):zoomx(0.9):zoomy(0.68); if lessonDemo then s:playcommand("Set") end end,
                     SetCommand=function(s)
-                        local meter = ((type(LevelConvertMeter)=="function") and LevelConvertMeter(GAMESTATE:GetCurrentSteps(pn), nil) or GAMESTATE:GetCurrentSteps(pn):GetMeter());
-                        local diff = GAMESTATE:GetCurrentSteps(pn):GetDifficulty()
-                        if GAMESTATE:IsCourseMode() then
+                        local diff, meter = chart()
+                        if not diff then return end
+                        if not lessonDemo and GAMESTATE:IsCourseMode() then
                             diff = GAMESTATE:GetCurrentTrail(pn):GetTrailEntry(GAMESTATE:GetCourseSongIndex()):GetSteps():GetDifficulty();
                             local ce = GAMESTATE:GetCurrentTrail(pn):GetTrailEntry(GAMESTATE:GetCourseSongIndex()); meter = ((type(LevelConvertMeter)=="function") and LevelConvertMeter(ce:GetSteps(), ce:GetSong()) or ce:GetSteps():GetMeter());
                         end
@@ -826,7 +829,7 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 				        local totalWidth = sDiffWidth+sMeterWidth;
                         local additionXPos = totalWidth/2-42;
                         s:settext(meter):x(29+additionXPos)
-						s:y(IsReverse(pn) and -7 or -2)
+						s:y(reverse() and -7 or -2)
                     end,
                 };
             };
@@ -837,14 +840,14 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 			Def.Sprite{
 				Texture=Model().."score",
 			};
-			LoadActor("score_counter",pn);
+			LoadActor("score_counter",pn,lessonDemo);
 		};
 		Def.Sprite{
 			Texture=THEME:GetPathG("","_shared/EX"),
-			InitCommand=function(s) s:xy(pn==PLAYER_1 and -83 or -83,_screen.cy+203):visible(IsEXScore()) end,
+			InitCommand=function(s) s:xy(pn==PLAYER_1 and -83 or -83,_screen.cy+203):visible(not lessonDemo and IsEXScore()) end,
 		};
-		LoadActor("BPMDisplay")..{ 
-			InitCommand=function(s) s:x(pn==PLAYER_1 and (IsReverse(pn) and 147 or 124) or (IsReverse(pn) and 102 or 124)):y(IsReverse(pn) and SCREEN_TOP-150 or (yval-32)):diffusealpha(ShowBPMDisplay() and 1 or 0) end,
+		lessonDemo and Def.Actor{} or LoadActor("BPMDisplay")..{ 
+			InitCommand=function(s) s:x(pn==PLAYER_1 and (reverse() and 147 or 124) or (reverse() and 102 or 124)):y(reverse() and SCREEN_TOP-150 or (yval-32)):diffusealpha(ShowBPMDisplay() and 1 or 0) end,
 		};
     };
 end

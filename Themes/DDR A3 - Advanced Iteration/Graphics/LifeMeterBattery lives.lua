@@ -228,11 +228,9 @@ if STYLE and SKIN_DIR then
 	elseif STYLE == "x2cells" then f = Def.ActorFrame{}
 	end
 	if f then
-		Trace("[DDRSelection] バッテリー skin=" .. tostring(SKIN) .. " style=" .. STYLE)
 		f[#f+1] = SoundActor()
 		return f
 	end
-	Trace("[DDRSelection] バッテリーの素材が揃っていないので従来のまま skin=" .. tostring(SKIN))
 end
 
 -- ============================================================

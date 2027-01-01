@@ -19,7 +19,6 @@ return Def.ActorFrame{
         end
 		for _, name in ipairs(REQUIRED) do
 			if type(_G[name]) ~= "function" then
-				Trace("[League] " .. name .. " がありません。Scripts/07 League.lua を読むには再起動が要ります")
 				return
 			end
 		end

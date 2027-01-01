@@ -42,6 +42,12 @@ function MenuTimerSetVisualTime(timer, seconds)
     timer:GetChild("ClockFace"):playcommand("TimerSeconds", { seconds = seconds })
 end
 
+-- Native Stop can replace a positive remaining time with zero before Off
+-- finishes fading. A normal expiry must be reachable during this update.
+function MenuTimerForcedZero(previous, seconds, elapsed)
+    return seconds <= 0 and previous and previous >= 1 and previous > (elapsed or 0) + .10
+end
+
 function MenuTimerVisual(native, modelOverride, warningAt)
     local warningThreshold = warningAt or WARNING_SECONDS
     local white = modelOverride == "blue" or (not modelOverride and MenuTimerNumberFont() == "BlueTimerNumbers")
@@ -50,7 +56,7 @@ function MenuTimerVisual(native, modelOverride, warningAt)
     local frame, flashFrame, normalGlow, warningGlow, digits
     local host
     local plate,front
-    local drawn
+    local drawn, stoppedEarly
 
     local function Sprite(name, texture, state, shown, additive)
         return Def.Sprite {
@@ -104,6 +110,14 @@ function MenuTimerVisual(native, modelOverride, warningAt)
             return
         end
         seconds = math.max(0, seconds)
+        if host then
+            if not drawn and seconds == 0 then return end
+            if MenuTimerForcedZero(lastSeconds, seconds, dt) then stoppedEarly = true end
+            if stoppedEarly then
+                if seconds == 0 then self:visible(false);return end
+                lastSeconds, initialValue, zeroAge, stoppedEarly = nil, nil, nil, nil
+            end
+        end
         if seconds == lastSeconds and (seconds > 0 or zeroAge >= 10/FRAME_RATE) then return end
         local integer = math.ceil(seconds)
         local value = math.min(99, integer)
@@ -175,6 +189,7 @@ function MenuTimerVisual(native, modelOverride, warningAt)
         end,
         TimerSecondsCommand = function(self, args)
             received = args.seconds
+            if received == nil and not native then self:visible(false) end
             if args.warningAt~=nil then warningThreshold=args.warningAt end
             if args.reset then lastSeconds,initialValue,zeroAge=nil,nil,nil end
         end,

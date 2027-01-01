@@ -27,7 +27,6 @@ return Def.Actor{
 			key = tostring(key or (event and event.button) or ""):lower()
 			if key == "devicebutton_f3" or key == "f3" then
 				if event.type == "InputEventType_FirstPress" then
-					Trace("[DebugMenuGuard] F3 blocked; native F7/F8 remain enabled")
 				end
 				-- FirstPress, Repeat and Release must all stop before the native overlay.
 				return true
@@ -37,7 +36,6 @@ return Def.Actor{
 		screen:AddInputCallback(Filter)
 		installed = { screen = screen, callback = Filter }
 		_G[GUARD_KEY] = installed
-		Trace("[DebugMenuGuard] installed before native debug input")
 	end,
 	OffCommand=function()
 		if installed then pcall(function() installed.screen:RemoveInputCallback(installed.callback) end) end

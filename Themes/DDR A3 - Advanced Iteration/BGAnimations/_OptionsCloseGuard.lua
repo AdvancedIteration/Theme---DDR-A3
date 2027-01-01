@@ -36,7 +36,6 @@ return Def.ActorFrame{
 				watch.pendingClose = false
 				watch.closing = true
 				local ok = pcall(function() top:StartTransitioningScreen("SM_ExportOptions") end)
-				Trace(string.format("[OptionsCloseGuard] t=%.3f 最終行の Start で閉じます(SM_ExportOptions ok=%s)", GetTimeSinceStart(), tostring(ok)))
 				if not ok then watch.closing = false end
 				return
 			end
@@ -50,8 +49,6 @@ return Def.ActorFrame{
 				watch.idleFrom = nil
 			else
 				watch.closing = true
-				Trace(string.format("[OptionsCloseGuard] t=%.3f %s が閉じ始めました。閉じ終わるまで押下を捨てます",
-					GetTimeSinceStart(), tostring(top:GetName())))
 			end
 		end)
 	end,
@@ -87,22 +84,25 @@ return Def.ActorFrame{
 			if not event then return false end
 			local shortcut=DDR_OPTIONS_CLOSE_INPUT
 			if not watch.closing and not watch.pendingClose and shortcut and shortcut.screen==SCREENMAN:GetTopScreen() and shortcut.filter(event) then watch.closing=true;return true end
-			-- Consume a boundary move before ScreenOptions plays its row-change sound.
+			-- 本体の行移動より先に先頭の上入力を止める。開いた直後も長押し中も閉じない。
 			local top=SCREENMAN:GetTopScreen()
-			if not watch.closing and not watch.pendingClose and top==watch.screen and IsOptionsScreen(top)
-				and watch.idleFrom and GetTimeSinceStart()-watch.idleFrom>=IDLE_BEFORE_CLOSE
-				and event.PlayerNumber and (event.type=="InputEventType_FirstPress" or event.type=="InputEventType_Repeat") then
-				local ok,edge=pcall(function()
-					if top:IsTransitioning() then return false end
-					local row=top:GetCurrentRowIndex(event.PlayerNumber)
-					local b=event.GameButton
-					return (row==0 and (b=="MenuUp" or b=="Up")) or (row==top:GetNumRows()-1 and (b=="MenuDown" or b=="Down"))
-				end)
-				if ok and edge then
-					SOUND:PlayOnce(THEME:GetPathS("ScreenSelectMusic","swoosh"))
-					watch.pendingClose=true
-					Trace("[OptionsCloseGuard] boundary close before native row sound")
-					return true
+			local b=event.GameButton
+			if not watch.closing and not watch.pendingClose and event.PlayerNumber
+				and (event.type=="InputEventType_FirstPress" or event.type=="InputEventType_Repeat")
+				and IsOptionsScreen(top) then
+				if b=="MenuUp" or b=="Up" then
+					local ok,row=pcall(function() return top:GetCurrentRowIndex(event.PlayerNumber) end)
+					if ok and row==0 then return true end
+				elseif (b=="MenuDown" or b=="Down") and top==watch.screen
+					and watch.idleFrom and GetTimeSinceStart()-watch.idleFrom>=IDLE_BEFORE_CLOSE then
+					local ok,last=pcall(function()
+						return not top:IsTransitioning() and top:GetCurrentRowIndex(event.PlayerNumber)==top:GetNumRows()-1
+					end)
+					if ok and last then
+						SOUND:PlayOnce(THEME:GetPathS("ScreenSelectMusic","swoosh"))
+						watch.pendingClose=true
+						return true
+					end
 				end
 			end
 			if not watch.closing and LastRowStart(event) then return true end
@@ -115,15 +115,12 @@ return Def.ActorFrame{
 			local top = SCREENMAN:GetTopScreen()
 			if top ~= watch.screen then return false end
 			if event.type == "InputEventType_FirstPress" then
-				Trace(string.format("[OptionsCloseGuard] t=%.3f 閉じる途中の押下を捨てました btn=%s dev=%s",
-					GetTimeSinceStart(), tostring(event.GameButton), tostring(event.DeviceInput and event.DeviceInput.button)))
 			end
 			return true
 		end
 		screen:AddInputCallback(Filter)
 		installed = { screen = screen, callback = Filter }
 		_G[GUARD_KEY] = installed
-		Trace("[OptionsCloseGuard] installed")
 	end,
 	OffCommand=function()
 		if installed then pcall(function() installed.screen:RemoveInputCallback(installed.callback) end) end

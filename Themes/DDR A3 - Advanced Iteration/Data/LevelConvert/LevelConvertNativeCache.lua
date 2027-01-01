@@ -60,7 +60,7 @@ function C.New(core,model,modelStamp,storage)
     assert(type(modelStamp)=="string" and modelStamp~="")
     -- Final integer rounding is policy, not a learned-model/parser change.
     -- Never reuse integer results produced under a different rounding rule.
-    local tag=Escape(core.version).."\t"..Escape(core.parser).."\t"..Escape(modelStamp.."|rounding="..(core.rounding or "nearest-v1"))
+    local tag=Escape(core.version.."|native-review-v2").."\t"..Escape(core.parser).."\t"..Escape(modelStamp.."|rounding="..(core.rounding or "nearest-v1"))
     local self={files={},previous={},generation=0,slot=0,completed=0,reused=0,relocated=0,
         calculated=0,saves=0,errors={},ready=false}
     local candidates={}
@@ -120,6 +120,31 @@ function C.New(core,model,modelStamp,storage)
                 byContent[Identity(path,record.signature)]=record
                 Pause()
             end
+            local timingByPath
+            local function timingFor(path,style,diff)
+                if not timingByPath then
+                    timingByPath={}
+                    for _,song in ipairs(SONGMAN:GetAllSongs()) do
+                        local dir=song:GetSongDir():gsub("^/+",""):lower()
+                        timingByPath[dir]=song
+                    end
+                end
+                local key=path:gsub("^/+",""):lower()
+                local song=timingByPath[key:match("^.*/")]
+                if not song then error("legacy directory missing") end
+                local found
+                for _,st in ipairs(song:GetAllSteps()) do
+                    local typ=tostring(st:GetStepsType()):gsub("^StepsType_",""):lower():gsub("_","-")
+                    local difficulty=tostring(st:GetDifficulty()):gsub("^Difficulty_",""):lower()
+                    if typ==style and diffs[difficulty]==diff and not st:IsAutogen()
+                        and st:GetFilename():gsub("^/+",""):lower()==key then
+                        if found then error("ambiguous legacy steps") end
+                        found=st
+                    end
+                end
+                if found then return found end
+                error("legacy source mismatch")
+            end
             local nextCheckpoint=FIRST_CHECKPOINT
             local partialSaved=false
             for _,path in ipairs(paths) do
@@ -128,9 +153,14 @@ function C.New(core,model,modelStamp,storage)
                 if type(raw)~="string" then
                     record={signature="unreadable",error="source unreadable",charts={}} self.dirty=true
                 else
-                    local signature=C.Signature(raw,Pause) local old=self.previous[path]
+                    local signature=C.Signature(raw,Pause)
+                    local supported=type(ProductVersion)=="function" and tostring(ProductVersion()):match("^0%.5") and SONGMAN~=nil
+                    local legacy=supported and path:lower():match("%.sm$") and raw:match("#[Bb][Pp][Mm][Ss]%s*:[^;]-=%s*%-")
+                    if legacy then signature=signature..":warp-review-v1:"..tostring(ProductVersion()) end
+                    local old=self.previous[path]
                     local samePath=old and old.signature==signature
                     if not samePath then old=byContent[Identity(path,signature)] end
+                    if legacy and old and old.error and old.error~="" then old=nil end
                     if old then
                         record=old self.reused=self.reused+1
                         if not samePath then self.relocated=self.relocated+1 self.dirty=true end
@@ -150,13 +180,40 @@ function C.New(core,model,modelStamp,storage)
                                         duplicates[key]=true
                                         -- Resume catches errors; no pcall across coroutine yields in Lua 5.1.
                                         local job=coroutine.create(function()
-                                            return core.Estimate(core.Extract(song,chart,function() coroutine.yield() end),model)
+                                            local timing=legacy and timingFor(path,style,diff) or nil
+                                            local result=core.Estimate(core.Extract(song,chart,function() coroutine.yield() end,timing),model)
+                                            if legacy then
+                                                result.automatic=false
+                                                table.insert(result.reasons,"legacy warp: review")
+                                            end
+                                            return result
                                         end)
                                         local success,result
                                         repeat
                                             success,result=coroutine.resume(job)
                                             if success and coroutine.status(job)~="dead" then coroutine.yield() end
                                         until not success or coroutine.status(job)=="dead"
+                                        -- Keep strict parsing first. Never synthesize missing notes.
+                                        if not success and supported and not legacy then
+                                            local reason=tostring(result):match("([^:]+)$") or ""
+                                            reason=reason:gsub("^%s+","")
+                                            if reason=="duplicate hold" or reason=="orphan hold tail"
+                                                or reason=="missing hold tail" or reason=="DWI missing syntax tail" then
+                                                local retry=coroutine.create(function()
+                                                    local st=timingFor(path,style,diff)
+                                                    local row=core.Extract(song,chart,Pause,st)
+                                                    local value=core.Estimate(row,model)
+                                                    value.automatic=false
+                                                    table.insert(value.reasons,"native review: "..reason)
+                                                    return value
+                                                end)
+                                                repeat
+                                                    success,result=coroutine.resume(retry)
+                                                    if success and coroutine.status(retry)~="dead" then Pause() end
+                                                until not success or coroutine.status(retry)=="dead"
+                                                if not success then result=reason.." / "..tostring(result) end
+                                            end
+                                        end
                                         if success then record.charts[key]=result
                                         else record.error=(record.error or "").." "..tostring(result) end
                                     end

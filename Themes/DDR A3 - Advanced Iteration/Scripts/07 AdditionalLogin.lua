@@ -62,7 +62,6 @@ function A.Begin(screen,lead)
     if not DDRPayJoin(target) then state.active=false;trace("join failed");return false end
     local timer=screen:GetChild("Timer");if timer then timer:pause() end
     DDRSideSound.Play("Common","start",lead)
-    trace("begin keep="..tostring(lead).." target="..tostring(target).." id="..id)
     SCREENMAN:SetNewScreen("ScreenSelectProfile")
     return true
 end
@@ -105,7 +104,6 @@ local function returnStyle(screen,timedOut)
     assert(idFor(lead)==state.id,"Retained profile changed during additional login")
     GAMESTATE:SetCurrentStyle("single")
     reload()
-    trace((timedOut and "timeout" or "cancel").." -> style; keep="..tostring(lead).." blocked="..tostring(state.blocked))
     SCREENMAN:SetNewScreen("ScreenSelectStyle")
 end
 function A.Timeout(screen,pn)
@@ -129,7 +127,6 @@ function A.Finish(screen)
     assert(idFor(state.lead)==state.id,"Retained profile changed during profile loading")
     state.active,state.blocked,state.awaitRelease=false,false,false
     reload()
-    trace("complete target="..tostring(target).." id="..id)
     screen:SetNextScreenName("ScreenSelectStyle")
     screen:StartTransitioningScreen("SM_GoToNextScreen")
     return true

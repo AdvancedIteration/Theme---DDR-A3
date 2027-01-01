@@ -13,8 +13,6 @@ function DDRSyncPreviewVolume(reason)
         end
         if preview ~= main then
             PREFSMAN:SetPreference("SongPreviewVolume", main)
-            Trace(string.format("[PreviewVolume] sync reason=%s sound=%.3f preview=%.3f->%.3f",
-                tostring(reason), main, preview, main))
         end
     end)
     if not ok then Trace("[PreviewVolume] sync failed " .. tostring(err)) end

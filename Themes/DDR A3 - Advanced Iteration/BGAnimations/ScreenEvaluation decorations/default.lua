@@ -301,7 +301,6 @@ for _,pn in pairs(GAMESTATE:GetEnabledPlayers()) do
 				--   確認用にこの画面で筐体の記録順位を出す(-1 = 入っていない)
 				if type(IsGuestPlayer) == "function" and IsGuestPlayer(pn) then
 					local ok, idx = pcall(function() return pss:GetMachineHighScoreIndex() end)
-					Trace("[GuestRecord] リザルト " .. ToEnumShortString(pn) .. " 筐体の記録順位=" .. tostring(ok and idx))
 				end
 				if IsEXScore() and type(IsGuestPlayer) == "function" and IsGuestPlayer(pn) then
 					-- ダンスポイントが 0 なので判定数から EX を出す
@@ -709,7 +708,6 @@ local nineGroup = Def.ActorFrame {
 			hasEarnedExtra = false
 		end
 		if hasEarnedExtra and (type(DDRStageHasCandidates)~="function" or not DDRStageHasCandidates(1)) then
-            Trace("[DDRStagePolicy] EXTRA blocked: no eligible songs; keep earned stars")
             hasEarnedExtra=false
         end
 		local IsExtraQualified = hasEarnedExtra
@@ -740,8 +738,6 @@ local nineGroup = Def.ActorFrame {
 					local preferred = GAMESTATE:GetPlayerState(pn):GetPlayerOptions("ModsLevel_Preferred")
 					local life = preferred:LifeSetting()
 					if life == "LifeType_Battery" or (EXTRA_KEEP_FLARE and (ownFlare or mixedVersus)) then
-						Trace("[ExtraStage] ゲージ維持 pn=" .. tostring(pn)
-							.. " life=" .. tostring(life) .. " flare=" .. tostring(ownFlare))
 					else
 						GAMESTATE:ApplyPreferredModifiers(pn, "4 lives,battery,failimmediate")
 						if type(GAUGE_FLARE_SEL) == "table" then GAUGE_FLARE_SEL[pn] = nil end
@@ -820,11 +816,8 @@ local nineGroup = Def.ActorFrame {
 				qualified = (isFlareVIToEX or isBattery) and clearedOk
 			end
             if qualified and (type(DDRStageHasCandidates)~="function" or not DDRStageHasCandidates(2)) then
-                Trace("[DDRStagePolicy] ENCORE blocked: no eligible songs")
                 qualified=false
             end
-			Trace("[ExtraStage] Encore 判定: flareVI+=" .. tostring(isFlareVIToEX) .. " battery=" .. tostring(isBattery)
-				.. " cleared=" .. tostring(clearedOk) .. " -> " .. tostring(qualified) .. "  " .. table.concat(why, " / "))
 
 			if qualified then
 				hasAdvancedThisScreen = true
@@ -839,7 +832,6 @@ local nineGroup = Def.ActorFrame {
 				-- GALAXY : 進出の合図は退場の白フェードに置き換えるので、この告知は出さない(2026-09-11 ユーザー指定)。
 				local galaxy = (type(IsGalaxyExtra) == "function") and IsGalaxyExtra()
 				if galaxy then
-					Trace("[ExtraStage] GALAXY なので TRY ENCORE EXTRA STAGE の告知は出しません")
 					-- ENCORE : 次の選曲画面の難易度を EXPERT に(鳳へのカーソル合わせの前提。→ Scripts/07 Galaxy.lua)
 					if type(GalaxyEncorePrepare) == "function" then pcall(GalaxyEncorePrepare) end
 				else
@@ -1244,7 +1236,6 @@ local function WrapOff(node, depth)
 end
 if GALAXY_WHITE_SKIP_OFF then
 	local n = WrapOff(t, 0)
-	Trace("[Galaxy] リザルトの OffCommand を " .. tostring(n) .. " 個包みました(白フェードの回は退場アニメーションなし)")
 end
 
 return t;

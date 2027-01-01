@@ -33,7 +33,7 @@ MENUTIMER_BONUS_SECONDS  = 10     -- 残り BONUS_WINDOW 以内にオプショ�
 MENUTIMER_BONUS_WINDOW   = 10
 MENUTIMER_REFIRE_DELAY   = 0.3    -- ポップアップが閉じてから SM_MenuTimer を投げ直すまでの待ち
 MENUTIMER_CARRY_WINDOW   = 6.0    -- 選曲 ⇔ コース ⇔ 段位 を行き来したとき、この秒数以内に着いた画面へ残り秒数を引き継ぐ
-MENUTIMER_TRACE          = true   -- [MenuTimer] のログ
+MENUTIMER_TRACE          = false   -- [MenuTimer] のログ
 
 -- 1 訪問(1 曲の選曲)の状態。各画面が InitCommand で MenuTimerBeginVisit を呼んで作り直す。
 MENUTIMER_VISIT = { tag = nil, bonusUsed = false }
@@ -251,13 +251,11 @@ function MenuTimerApplyNumberFont(digit, host)
 		host.timerMirrors[mirrorKey]=true
 		digit:visible(false)
 		timerDigitFonts[digit] = "compat-proxy"
-		Trace("[EngineCompat] MenuTimer model-font proxy=" .. digit:GetName())
 		return
 	end
 	if timerDigitFonts[digit] ~= font then
 		digit:LoadFromFont(THEME:GetPathF("", font))
 		timerDigitFonts[digit] = font
-		Trace("[MenuTimer] number font=" .. font)
 	end
 end
 

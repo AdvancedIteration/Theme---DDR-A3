@@ -49,6 +49,7 @@ end;
 
 -- Evaluation always describes the completed play, before any next EXTRA grant.
 local function PlayedHeaderStage(fallback)
+    if fallback=="dan" then return fallback end
     if type(DDRStageResultRole)~="function" then return fallback end
     local names={Stage_1st="FIRST",Stage_2nd="SECOND",Stage_3rd="THIRD",Stage_4th="FOURTH",
         Stage_Final="FINAL",Stage_Extra1="EXTRA",Stage_Extra2="ENCORE",Stage_Event="EVENT"}
@@ -80,9 +81,15 @@ if headerTextImage then
 			self:zoom(0.667)
 		end;
 	};
+    local localizedDan = screenName == "ScreenEvaluationNormal" and disp_stage == "dan"
+    if localizedDan then
+        local lang = type(ThemeLangIni)=="function" and ThemeLangIni() or "ja"
+        if lang~="en" and lang~="ko" then lang="ja" end
+        headerTextImage=(lang=="ja" and (Model()=="blue_" and "DAN" or "dan") or "dan_"..lang)..".png"
+    end
 	t[#t+1] = LoadActor(Model()..headerTextImage)..{
 		InitCommand=function(self)
-			if screenName=="ScreenEvaluationNormal" then
+			if screenName=="ScreenEvaluationNormal" and not localizedDan then
 				disp_stage=PlayedHeaderStage(disp_stage)
 				self:Load(THEME:GetPathG("", "ScreenWithMenuElements header/"..Model()..disp_stage..".png"))
 			end

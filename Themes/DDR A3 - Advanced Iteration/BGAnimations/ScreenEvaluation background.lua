@@ -12,7 +12,7 @@
 -- まだ Extra を遊んでいないのに GALAXY 扱いになる(2026-09-10 実機で発生)。
 --
 -- 画面は PersistScreens で使い回されるので、判断はファイル先頭で決めず訪問ごとに行う。
-local BG_TRACE = true
+local BG_TRACE = false
 
 local screenName = (...) or Var "LoadingScreen"
 

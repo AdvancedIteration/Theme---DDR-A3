@@ -50,7 +50,6 @@ function DDRCompatApplyDrawFade(state,ps,center)
  state.drawFadeLast=draw
  if not state.drawFadeLogged then
   state.drawFadeLogged=true
-  Trace("[EngineCompat] transparent-far-fade pn="..tostring(state.pn).." center="..center.." distance="..distance.." DrawSize="..draw)
  end
  return true
 end

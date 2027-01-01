@@ -2,11 +2,6 @@
 -- Do not put these in the merge defaults: that would change existing profiles.
 function DDRTraceNewProfileDefaults(data, where)
     local option = type(data) == "table" and data.Option or nil
-    Trace("[NewProfileDefaults] checkpoint=" .. tostring(where)
-        .. " version=" .. tostring(data and data.NewProfileDefaultsVersion)
-        .. " pending=" .. tostring(data and data.NewProfileOptionsPending)
-        .. " filter=" .. tostring(option and option.ScreenFilter)
-        .. " guidelines=" .. tostring(option and option.Guidelines))
 end
 
 function DDRNewProfileDefaults(data)
@@ -65,8 +60,6 @@ function DDRApplyNewProfileDefaults()
                     data.NewProfileOptionsPending = true
                     error("could not save new-profile options marker")
                 end
-                Trace("[NewProfileDefaults] applied player=" .. tostring(pn)
-                    .. " speed=1x color=Rainbow filter=Dark guidelines=Center judge=Judge fastslow=Off skin=" .. skin)
             end)
             if not ok then Trace("[NewProfileDefaults] ERROR player=" .. tostring(pn) .. " " .. tostring(err)) end
         end

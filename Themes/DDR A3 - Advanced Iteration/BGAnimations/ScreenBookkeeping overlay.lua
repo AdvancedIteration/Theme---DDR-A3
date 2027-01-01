@@ -26,7 +26,6 @@ local function refresh()
     local title=nativeTitle(screen)
     if title==previous then return end
     previous=title
-    Trace("[Bookkeeping] native title="..title)
     local data,why=B.Load()
     for _,a in ipairs(texts)do a:visible(false)end
     if not data then started:settext(DDROperator.Text("StatsError"));Trace("[Bookkeeping] "..tostring(why));return end
@@ -37,7 +36,6 @@ local function refresh()
     if not coinColumns then
         coinColumns=DDRBookkeeping.nativeColumns
         table.sort(coinColumns,function(a,b)return a:GetX()<b:GetX()end)
-        Trace("[Bookkeeping] native coin columns="..#coinColumns)
     end
     for i,a in ipairs(coinColumns)do
         local x

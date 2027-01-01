@@ -1,3 +1,4 @@
+local lessonDemo = ... == "lesson-demo"
 -- DDR SELECTION の版スキン(→ docs/ddr-selection.md「段階 2b-3」)。X2 は上部のフレームを X2 の画像(緑の STAGE 帯)にし、
 -- ステージ名の文字をその黒い箱(画像内 x 178..332 / y 27..51 の実測)の中に置く。モデル(GOLD / WHITE)は見ない。
 -- 素材: StageFrame/DDRSelection/<skin>/frame.png(X2 の StageFrame.png の bbox 385..896 x 7..67 を切り出したもの)
@@ -76,9 +77,7 @@ do
 			TXT_X = D.frameCX + (D.boxCX - 255.5) * D.frameZoomX
 			TXT_Y = D.frameY + D.boxCY * D.frameZoomY
 			TXT_ZX, TXT_ZY, TXT_MAXW, TXT_COLOR = D.txtZoomX, D.txtZoomY, D.txtMaxW, D.txtColor
-			Trace("[DDRSelection] ステージフレーム skin=" .. skin)
 		else
-			Trace("[DDRSelection] ステージフレームの素材が無いので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -117,7 +116,9 @@ return Def.ActorFrame {
 		CurrentTraiP1ChangedMessageCommand=cmd(playcommand,"Set");
 		CurrentTraiP2ChangedMessageCommand=cmd(playcommand,"Set");
 		SetCommand=function(self)
-			if GAMESTATE:IsCourseMode() then
+			if lessonDemo then
+				self:settext("HOW TO PLAY")
+			elseif GAMESTATE:IsCourseMode() then
 				if not STATSMAN:GetCurStageStats() then return end
 				local mpStats = STATSMAN:GetCurStageStats():GetPlayerStageStats( GAMESTATE:GetMasterPlayerNumber() )
 				local songsPlayed = mpStats:GetSongsPassed() + 1
@@ -135,9 +136,10 @@ return Def.ActorFrame {
 				end
 				self:settextf(stageText);
 			else
-				if GAMESTATE:GetCurrentSong():GetDisplayFullTitle() == "LET'S CHECK YOUR LEVEL!" or (type(LCYLActive) == "function" and LCYLActive()) then
+				local song=GAMESTATE:GetCurrentSong()
+				if song and song:GetDisplayFullTitle() == "LET'S CHECK YOUR LEVEL!" or (type(LCYLActive) == "function" and LCYLActive()) then
 					self:settextf("CHECKING")
-				elseif GAMESTATE:GetCurrentSong():GetDisplayFullTitle() == "Lesson by DJ" then
+				elseif song and song:GetDisplayFullTitle() == "Lesson by DJ" then
 					self:settextf("HOW TO PLAY")
 				elseif GAMESTATE:IsDemonstration() then
 					self:settextf("1st");

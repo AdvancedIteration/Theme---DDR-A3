@@ -1,7 +1,7 @@
 -- ゲームプレイを抜けるとき(Back / LCYL の ■ / ゲストの HOW TO PLAY)。
 -- ゲストの HOW TO PLAY(Scripts/07 GuestHowToPlay.lua)だけは本家どおり:
 --   ドアが閉じて「ENJOY DDR」→ 選曲画面の入場(ScreenSelectMusic in.lua の _doors open)でドアが開く。
---   中止の音は鳴らさない。最後まで遊んだ回は余韻(GUEST_HOWTOPLAY_END_WAIT)を置いてから閉じる。
+--   中止の音は鳴らさない。最後まで遊んだ回は余韻(LESSON_DOOR_AT)を置いてから閉じる。
 -- それ以外は共通の Screen cancel.lua と同じ。
 -- IMPORTANT: 遷移は画面の読み込み時に作られ OnCommand もそこで走る。演出は StartTransitioningMessage 起点
 local htp = type(GuestHowToPlayArmed) == "function" and GuestHowToPlayArmed()
@@ -14,7 +14,7 @@ local NAME_AT   = 0.45   -- ENJOY DDR が出る時刻(ドアが閉じ切った�
 local NAME_LEN  = 1.64   -- ステージ名の動きの長さ(弾んで保って潰れるまで。StageDisplay.lua の normal)
 local AFTER     = 0.2    -- 消えてから選曲画面へ移るまで
 local function Wait()
-	return (type(GUEST_HTP) == "table" and GUEST_HTP.ended) and (GUEST_HTP.endWait or GUEST_HOWTOPLAY_END_WAIT or 1.0) or 0
+	return (type(GUEST_HTP) == "table" and GUEST_HTP.ended) and (GUEST_HTP.endWait or 0) or 0
 end
 local M = GetCurrentModel()
 local t = Def.ActorFrame{
@@ -98,8 +98,8 @@ local t = Def.ActorFrame{
 	},
 }
 
--- Close over the still-running gameplay movie. Starting the native cancel
--- transition earlier stops its music clock and freezes the movie in 0.5.0.
+-- Close over the live scene. Starting the native cancel
+-- transition earlier stops its music clock and freezes playback in 0.5.0.
 local function configure(node)
     local command=node.StartTransitioningMessageCommand
     if command then

@@ -75,6 +75,12 @@ local BORDER_FILES = { "OFF.png", "BORDER.png", "CENTER.png" }   -- Choices が 
 -- file   : 選択肢の index(0 始まり)-> ファイル名。nil を返すと出さない
 -- text   : ファイル名の代わりに文字で出したいとき(BPL の NONE など)
 -- y/w/h  : 表示位置と最大サイズ
+local function selectedCharacter()
+	local wardrobe = DDRCharacterOutfits
+	if not wardrobe or not wardrobe.profile then return nil end
+	return wardrobe.Preview(wardrobe.profile.current(PLAYER_1))
+end
+
 local IMAGE_ROWS = {
 	{
 		row = "BPL", folder = "BPL",
@@ -93,56 +99,13 @@ local IMAGE_ROWS = {
 		end,
 	},
 	{
-		-- 名前の行(ProfileName)でもキャラクターを出す。
-		-- ユーザー要望「名前を選択した時点でキャラクタープレビューを表示」。
-		-- 選択肢(現在の名前 / 変更)とは関係なく、**プロファイルに保存されている
-		-- キャラクター**を出す。CharacterProfile 行と同じ crop / 大きさ。
-		row = "ProfileName",
-		y = SCREEN_CENTER_Y, w = 139,
-		crop = { l = (1 - 0.775) / 2, r = (1 - 0.775) / 2, t = 0.085, b = 1 - 0.775 - 0.085 },
-		path = function(i)
-			local d = LoadGameSettingProfileData()
-			local n = d and d.Option and d.Option.Character
-			if type(n) ~= "string" or n == "" or n == "Random" or n == "None" then return nil end
-			local path = DDRCharacterMotions.Card(n)
-			if not path then return nil end
-			local ok, exists = pcall(function() return FILEMAN:DoesFileExist(path) end)
-			if ok and exists then return path end
-			return nil
-		end,
-		text = function(i)
-			local d = LoadGameSettingProfileData()
-			local n = d and d.Option and d.Option.Character
-			if n == nil or n == "Random" then return "RANDOM" end
-			return nil
-		end,
-	},
-	{
-		-- キャラクターの Card.png。テーマの外(/Characters/<名前>/Card.png)なので
-		-- folder ではなく path で絶対パスを返す。
-		-- IMPORTANT: Card.png は**編集しない**(ファイル自体の加工は支障がある)。
-		-- 余白が大きいので **テーマ側で** crop してトリミングする。
-		--   CARD_CROP_SCALE = 0.775 … 上下左右とも 77.5% を残す
-		--   上下は中央よりやや上を残す(top < bottom)
-		-- 横幅は矢印プレビューと同じ 139 を上限にし、縦は比率に任せる。
+		-- 名前・キャラクター・衣装の各行で同じカードを表示する。
 		row = "CharacterProfile",
 		y = SCREEN_CENTER_Y, w = 139,
 		crop = { l = (1 - 0.775) / 2, r = (1 - 0.775) / 2, t = 0.085, b = 1 - 0.775 - 0.085 },
-		path = function(i)
-			local names = CHARACTER_NAMES_CACHE
-			local n = names and names[i + 1]
-			if n == nil or n == "Random" or n == "None" then return nil end
-			local path = DDRCharacterMotions.Card(n)
-			if not path then return nil end
-			local ok, exists = pcall(function() return FILEMAN:DoesFileExist(path) end)
-			if ok and exists then return path end
-			return nil
-		end,
-		text = function(i)
-			local names = CHARACTER_NAMES_CACHE
-			local n = names and names[i + 1]
-			if n == "Random" then return "RANDOM" end
-			return nil
+		path = function() return DDRCharacterMotions.Card(selectedCharacter()) end,
+		text = function()
+			if selectedCharacter() == "Random" then return "RANDOM" end
 		end,
 	},
 	{
@@ -240,7 +203,6 @@ local SCREEN_NAME  = "ScreenGameSettingDetail"
 -- IMPORTANT: GetAllBPLNames() は毎回フォルダを列挙し、しかも Trace を出す。
 -- 選択肢を変えるたびに呼ぶとログが膨らむので 1 回だけ取って使い回す。
 BPL_NAMES_CACHE = GetAllBPLNames()
-CHARACTER_NAMES_CACHE = (type(GetAllCharacterNames) == "function") and GetAllCharacterNames() or {}
 
 -- 画面を作ったときの編集対象。これと違う値が安定したら作り直す。
 local builtWith = GetGameSettingProfileID()
@@ -248,6 +210,7 @@ local pending   = nil
 
 -- 行名から定義を引く
 local function RowDef(name)
+	if name == "ProfileName" or name == "CharacterOutfit" then name = "CharacterProfile" end
 	for _, d in ipairs(IMAGE_ROWS) do
 		if d.row == name then return d end
 	end
@@ -332,6 +295,9 @@ local function PreviewFrame()
 		if not ok4 or choice == nil then return end
 
 		local key = tostring(name) .. ":" .. tostring(choice)
+		if name == "CharacterProfile" or name == "CharacterOutfit" or name == "ProfileName" then
+			key = key .. ":" .. tostring(selectedCharacter())
+		end
 		if key == lastKey then return end
 		lastKey = key
 
@@ -842,7 +808,6 @@ local function WeightEntryFrame()
 		digits={0,0,0}
 		rebuild=true
 		-- Do not log the entered value (same privacy policy as SetProfileWeightKg).
-		Trace(kg==nil and "[WeightDial] cancel" or (kg==0 and "[WeightDial] unset" or "[WeightDial] saved"))
 	end
 	local function OnInput(event)
 		if not active then return false end
@@ -871,7 +836,6 @@ local function WeightEntryFrame()
 				if errorText then
 					errorText:settext(string.format(WText("WeightDialError","%d～%d kgの範囲で入力してください。"),WEIGHT_KG_MIN or 20,WEIGHT_KG_MAX or 200)):visible(true)
 				end
-				Trace("[WeightDial] range rejected")
 			end
 		elseif b=="Back" then
 			if repeatPress then return true end
@@ -887,7 +851,6 @@ local function WeightEntryFrame()
 		Paint()
 		if view then view:visible(true) end
 		Redirect(true)
-		Trace("[WeightDial] open")
 	end
 	local function Watch()
 		if rebuild then
@@ -1618,8 +1581,6 @@ return Def.ActorFrame{
 			-- 変わった瞬間に作り直すと連打のたびに再構築されるので、
 			-- **同じ値を 2 回続けて観測してから**作り直す。
 			if pending == cur then
-				Trace(string.format("[GameSetting] プロファイル切替 %s -> %s : 画面を作り直します",
-					tostring(builtWith), tostring(cur)))
 				SCREENMAN:SetNewScreen(SCREEN_NAME)
 				return
 			end

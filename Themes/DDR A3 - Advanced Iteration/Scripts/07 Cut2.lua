@@ -18,7 +18,7 @@
 -- =============================================================
 
 CUT2_ENABLE = true
-CUT2_TRACE  = true
+CUT2_TRACE  = false
 CUT2_GRID   = 2        -- 1 拍あたりの格子(2 = 8 分)。CUT1 は 1 に相当
 CUT2_EPS    = 0.01     -- 格子からのずれの許容(拍 x CUT2_GRID の単位)
 

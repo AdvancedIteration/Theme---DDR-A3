@@ -8,11 +8,10 @@ local function DecoLang()
 	return "en_"
 end
 
+local lesson = ... == "lesson"
 local t = Def.ActorFrame {};
 
--- 下のフレームと中の文字の位置(2026-09-30)。HOW TO PLAY の動画に焼き込まれた枠(jp_gold_howtoplay.mp4 の
--- 金の縁 x 371..943 / y 624..698、1316x720 を全画面へ)に重なるよう実測で合わせた。タイトル系の他の画面も同じ位置。
--- 旧値: setsize(386,56) / y cy+187、文字 y cy+186 / zoom 0.6
+-- タイトル系の下枠は共通。HOW TO PLAY は右下のスコアの上にPASELIを置く。
 local FRAME_W, FRAME_H = 395, 59.5
 local FRAME_Y  = _screen.cy + 200.7
 local TEXT_Y   = _screen.cy + 199.7
@@ -37,7 +36,7 @@ t[#t+1] = Def.Sprite{
 	Texture=DecoLang().."paseli",
 	InitCommand=function(s)
 		local homeTitle = IsTitleMenu() and GAMESTATE:GetCoinMode() == "CoinMode_Home"
-		s:zoom(0.667):xy(_screen.cx+355,_screen.cy+(homeTitle and 135 or 201))
+		s:zoom(0.667):xy(_screen.cx+355,_screen.cy+(lesson and 154 or homeTitle and 135 or 201))
 	end,
 };
 	
@@ -138,13 +137,19 @@ if not IsTitleMenu() then
 		BlinkCommand=function(s)
 			s:diffusealpha(0):sleep(ALT_SECONDS):diffusealpha(1):sleep(ALT_SECONDS):queuecommand("Blink")
 		end,
-		Def.Sprite{
+		(DecoLang()=="jp_" and LoadFont("Japanese/_dfghsgothic-w9 20px")..{
+			InitCommand=function(s)
+				s:xy(_screen.cx,TEXT_Y):zoom(0.667):maxwidth(540)
+				s:settext("e-amusement pass を読み取り部分にあててください")
+				s:diffuseshift():effectcolor1(color("##ffffff")):effectcolor2(color(EffectColor())):effectperiod(2.5)
+			end,
+		} or Def.Sprite{
 			InitCommand=function(s)
 				s:zoom(TEXT_ZOOM):zoomx(0.58 * 1.03):xy(_screen.cx,TEXT_Y)
 				s:Load(THEME:GetPathG("","ArcadeDecorations/"..DecoLang().."eamuse"))
 				s:diffuseshift():effectcolor1(color("##ffffff")):effectcolor2(color(EffectColor())):effectperiod(2.5)
 			end,
-		};
+		});
 	};
 end
 

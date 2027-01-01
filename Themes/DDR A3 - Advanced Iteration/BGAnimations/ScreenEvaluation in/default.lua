@@ -19,7 +19,6 @@ end
 -- DDR SELECTION(段階 9。2026-09-17): 版スキンなら、閉じた版のドアを開く / 黒から明ける版の入場に差し替える(A3 のドア・音は出さない)
 local SKIN_IN = (type(DDRSelectionEndPath) == "function") and DDRSelectionEndPath("evalin") or nil
 if SKIN_IN then
-	Trace("[DDRSelection] リザルトの入場は版のもの: " .. SKIN_IN)
 	-- 版にスコアの音(Sounds/DDRSelection <skin> EvalScore)が無い版(1st / Extreme)は A3 のスコアの音を鳴らす
 	-- (2026-09-25 本番で「リザルトでカウントアップの音が鳴らないことがある」の正体。スコア 0 のときは A3 と同じく鳴らさない)
 	-- スコア 0 のときはカウントアップの代わりに ZERO_SCORE_SOUND。版に自分のスコアの音がある版(X2 / 2014 / SN2)は

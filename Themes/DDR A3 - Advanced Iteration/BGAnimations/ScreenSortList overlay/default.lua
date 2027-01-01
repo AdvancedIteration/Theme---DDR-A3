@@ -9,7 +9,7 @@ local TIMEOUT_POLL_SECONDS = 0.05
 local TIMEOUT_EPS = 0.001
 
 -- CATEGORY : 中身も表示名も、ホイールに並ぶカテゴリと同じものにする。
--- 定義は Scripts/04 DanSelect.lua の CATEGORY_ITEMS(ここで二重管理しない)。
+-- 定義は Scripts/04 DanSelect.lua の MODEMENU_ORDER(ここで二重管理しない)。
 -- コース / 段位認定 は表示条件があるので CanSelectCategory を通す
 -- (段位はテーマカラーが Gold のときだけ出る)。
 local mw = host and host:GetChild("MusicWheel")   -- コース/段位画面では nil
@@ -22,27 +22,14 @@ local mw = host and host:GetChild("MusicWheel")   -- コース/段位画面で�
 -- 「縦一列に重なる」不具合は ApplyCategorySort の「組み直されなかったら一覧を
 -- 呼ぶ前の順序へ戻す」で塞いであり、さらに**ソートが同じときはそもそも呼ばない**。
 local sortorders = {}
-local pickupVisible = false
-if type(CATEGORY_ITEMS) == "table" then
-	for _, name in ipairs(CATEGORY_ITEMS) do
-		if type(CanSelectCategory) ~= "function" or CanSelectCategory(name) then
-            if name == "CatPickup" then pickupVisible = true else sortorders[#sortorders+1] = name end
-        end
-	end
-end
--- 今いる画面の項目(コース表示中の「コースから選ぶ」)も出す(2026-10-30 ユーザー指摘)。
--- 曲のソートと同じく、誤って開いたときは同じ項目を選んで閉じられるようにする。
--- 選んでも開き直さず閉じるだけ(下の Start)。旧「今いる画面への項目は出さない」は撤回。
+-- 画面内のカテゴリボタンと同じ順。表示中のコースは再選択で閉じられる。
 local selfItem = nil
-for _, name in ipairs({ "Course", "Dan" }) do
-	local self_ = (CATEGORY_SCREENS and CATEGORY_SCREENS[name]) == hostName
+for _, name in ipairs(MODEMENU_ORDER) do
+	local current = (CATEGORY_SCREENS and CATEGORY_SCREENS[name] == hostName)
 		or (hostName == "ScreenSelectLevel" and SELECTION_COURSE_ACTIVE == name)
-	if self_ then selfItem = name end
-	if self_ or type(CanSelectCategory) ~= "function" or CanSelectCategory(name) then
-		sortorders[#sortorders+1] = name
-	end
+	if current then selfItem = name end
+	if current or CanSelectCategory(name) then sortorders[#sortorders+1] = name end
 end
-if pickupVisible then sortorders[#sortorders+1] = "CatPickup" end
 local curIndex = 1;
 
 -- ---------------- 枠の位置・大きさ(Legacy 準拠。固定) ----------------
@@ -75,7 +62,6 @@ local function input(event, param)
 			SOUND:PlayOnce(THEME:GetPathS("common", "start"))
 			-- 今いるコース表示と同じ項目は、一覧を作り直さず閉じるだけ
 			if name ~= nil and name == selfItem then
-				Trace("[SortList] 今いるコース表示と同じ項目(" .. name .. ")なので閉じるだけ")
 				SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 				return false
 			end
@@ -83,13 +69,12 @@ local function input(event, param)
 			-- ポップアップが閉じるまで、CUSTOM_SONG_CATEGORY等の表示状態を先に変えない。
 			local live = (name == "CatGenre" and GENRE_SORT_ENABLE) or (name == "CatBpm" and BPM_SORT_ENABLE)
 				or (name == "CatVersion" and VERSION_SORT_ENABLE) or (name == "CatTitle" and TITLE_SORT_ENABLE)
-				or (name == "CatSelection" and SELECTION_SORT_ENABLE) or (name == "CatPickup" and PICKUP_SORT_ENABLE)
+				or (name == "CatSelection" and SELECTION_SORT_ENABLE) or (name == "CatEvent" and EVENT_SORT_ENABLE) or (name == "CatPickup" and PICKUP_SORT_ENABLE)
 				or (RANK_SORT_ENABLE and type(RankSortPlayer) == "function" and RankSortPlayer(name))
 				or (name == "CatLevel" and type(LevelSortAllUse) == "function" and LevelSortAllUse())
 				or (SELECTION_COURSE_ENABLE and (name == "Course" or name == "Dan"))
 			if hostName == "ScreenSelectLevel" and LEVEL_SORT_LIVE == true and live then
 				LEVEL_SORT_CHANGE = name
-				Trace("[SortList] 画面内ソートを予約 -> " .. name)
 				SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 				return false
 			end
@@ -120,7 +105,7 @@ local function input(event, param)
 				SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 				return false
 			end
-			if (name == "CatGenre" and GENRE_SORT_ENABLE) or (name == "CatBpm" and BPM_SORT_ENABLE) or (name == "CatVersion" and VERSION_SORT_ENABLE) or (name == "CatTitle" and TITLE_SORT_ENABLE) or (name == "CatSelection" and SELECTION_SORT_ENABLE) or (name == "CatPickup" and PICKUP_SORT_ENABLE) then
+			if (name == "CatGenre" and GENRE_SORT_ENABLE) or (name == "CatBpm" and BPM_SORT_ENABLE) or (name == "CatVersion" and VERSION_SORT_ENABLE) or (name == "CatTitle" and TITLE_SORT_ENABLE) or (name == "CatSelection" and SELECTION_SORT_ENABLE) or (name == "CatEvent" and EVENT_SORT_ENABLE) or (name == "CatPickup" and PICKUP_SORT_ENABLE) then
 				if hostName == "ScreenSelectLevel" and CUSTOM_SONG_CATEGORY == name then
 					LEVEL_SORT_RESORT = true
 				else
@@ -135,7 +120,6 @@ local function input(event, param)
 			-- その画面の上で開いたときは何もしない(同じソート)。
 			if name == "CatLevel" and type(LevelSortAllUse) == "function" and LevelSortAllUse() then
 				if hostName == "ScreenSelectLevel" and CUSTOM_SONG_CATEGORY == "CatLevel" then
-					Trace("[SortList] 新レベルソートの上で同じソート。選択中の譜面のレベルで並べ直す")
 					LEVEL_SORT_RESORT = true
 					SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 					return false
@@ -147,7 +131,6 @@ local function input(event, param)
 			end
 			if screen then
 				PENDING_COURSE_SCREEN = screen
-				Trace("[SortList] pending screen -> " .. tostring(screen))
 				SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 				return false
 			end
@@ -167,16 +150,13 @@ local function input(event, param)
 				local sort = CategorySortOrder(name)
 				local cur  = tostring(GAMESTATE:GetSortOrder())
 				if sort ~= nil and tostring(sort) == cur then
-					Trace("[SortList] 同じソート(" .. cur .. ")なので開き直さない")
 				elseif sort ~= nil then
 					ApplyCategorySort(mw, name, sort)
 				end
 			elseif type(SetPendingCategory) == "function" then
 				SetPendingCategory(name)
 				PENDING_COURSE_SCREEN = "ScreenSelectMusic"
-				Trace("[SortList] pending sort -> " .. tostring(name) .. " (via ScreenSelectMusic)")
 			else
-				Trace("[SortList] SetPendingCategory が無い。Scripts が古い(要再起動)")
 			end
 			SCREENMAN:GetTopScreen():StartTransitioningScreen("SM_GoToNextScreen")
 		elseif event.GameButton == "Back" then
@@ -302,7 +282,7 @@ local function MakeItem(sortorders, idx)
 			end,
 		} or Def.BitmapText{
 			Name="SortText";
-			Font=(type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_arial black 20px";
+			Font=(type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_arial black 20px";
 			InitCommand=function(s)
 				-- 表示名もホイールのカテゴリと同じ対訳を使う
 				local DisplayName = THEME:GetString("MusicWheel", "CustomItem" .. sortorders .. "Text")
@@ -346,7 +326,8 @@ local t = Def.ActorFrame{
 	},
 	Def.ActorScroller{
 		SecondsPerItem=0;
-		NumItemsToDraw=20;
+		-- ActorScroller は中心の前後を描画する。VERSUS の11項目目も範囲に入れる。
+		NumItemsToDraw=math.max(20, 2 * (#sortorders + 1));
 		TransformFunction=function(self,offsetFromCenter,itemIndex,numItems)
 			self:y((offsetFromCenter * ITEM_STEP_Y) + ITEM_FIRST_Y);
 			self:draworder( math.abs(offsetFromCenter)*10 );
@@ -393,7 +374,6 @@ t[#t+1] = Def.Actor{
 			if sec ~= nil and sec <= TIMEOUT_EPS then
 				timeoutClosing = true
 				LEVEL_SORT_CHANGE, LEVEL_SORT_RESORT, PENDING_COURSE_SCREEN = nil, false, nil
-				Trace("[SortList] 時間切れ: ソートを変更せず閉じて自動決定へ")
 				top:StartTransitioningScreen("SM_GoToNextScreen")
 				return
 			end

@@ -12,7 +12,6 @@ function OFCompatLogIdentity()
         end
         values[#values+1] = name .. "=" .. value
     end
-    Trace("[OFCompat] " .. table.concat(values, " ") .. " Lua=" .. tostring(_VERSION))
 end
 
 -- GimmickMode(2026-10-31): 0.5 で CONSTANT と SUDDEN / HIDDEN を透明度でフェードさせるには、エンジンの GimmickMode が ON
@@ -32,6 +31,5 @@ local function EnsureGimmickMode()
         PREFSMAN:SetPreference("GimmickMode", true)
         PREFSMAN:SavePreferences()
     end)
-    Trace("[OFCompat] GimmickMode が OFF だったので ON にして保存しました(CONSTANT の透明度に必要) ok=" .. tostring(okS) .. (okS and "" or (" " .. tostring(err))))
 end
 EnsureGimmickMode()

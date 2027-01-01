@@ -87,7 +87,6 @@ return Def.ActorFrame{
 		if type(fn) ~= "function" then
 			if not warned then
 				warned = true
-				Trace("[DDRCombo] Player:SetCombo が見つかりません(コンボ切断は行われません)")
 			end
 			return
 		end

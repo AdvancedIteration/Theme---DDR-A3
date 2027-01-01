@@ -1,11 +1,17 @@
- function DanceStageSong()
+local function assignedStage(song)
 	-- IMPORTANT: **`GAMESTATE:GetCurrentSong()` を直に呼ぶと、コース中の曲の切り替わり際に
 	-- nil で落ちる**(2026-09-14 のログに実際に出ていた:
 	-- `07 StagesManager.lua:5: attempt to index a nil value` <- DSLoader <- VideoStage)。
 	-- 曲が取れないときは DEFAULT に倒す。取得は `Scripts/07 DanceStages.lua` の
 	-- `DanceStageCurSong()`(**`DanceStageSong` = この関数とは別物。名前を間違えないこと**)。
-	local song = (type(DanceStageCurSong) == "function") and DanceStageCurSong() or GAMESTATE:GetCurrentSong()
-	if not song then return "DEFAULT" end
+	if not song then return end
+	local rule = A3StagePresentation(song)
+	if rule then
+		local path = "/DanceStages/"..rule.stage.."/"
+		if FILEMAN:DoesFileExist(path.."LoaderA.lua") and FILEMAN:DoesFileExist(path.."Cameras.lua") then
+			return rule.stage
+		end
+	end
 	local title = song:GetDisplayFullTitle()
 
 
@@ -1429,7 +1435,7 @@
 	elseif title == "Black Emperor"													then return "(A) BOOM GREEN"			
 	elseif title == "BONE BORN"														then return "(X) LOVE SWEETS"			
 	elseif title == "BREDLI"															then return "(X) DAWN STREETS"			
-	elseif title == "CANDY (UFO mix)"												then return "(X) LOVE SWEETS"			
+	elseif title == "CANDY (UFO mix)" or title == "CANDY♡ (UFO mix)"												then return "(X) LOVE SWEETS"			
 	elseif title == "chaplet"														then return "(X2) BOOM LIGHT"			
 	elseif title == "Closer to my Heart (jun remix)"									then return "(X) DANCING RAYS"			
 	elseif title == "Come Back to Me (Feel It)"										then return "(X) CRYSTALDIUM"			
@@ -1554,7 +1560,19 @@
 
 ----------------------------------------------------------------------------- RandomStage ---------------------------------------------------------------------------
 
-	else
+    end
+end
+
+function DanceStageAssignment(song)
+    return assignedStage(song)
+end
+
+function DanceStageSong()
+    local song = (type(DanceStageCurSong) == "function") and DanceStageCurSong() or GAMESTATE:GetCurrentSong()
+    if not song then return "DEFAULT" end
+    local fixed = assignedStage(song)
+    if fixed then return fixed end
+    do
 		local RDS = math.random(1,7)
 			if RDS == 1 then
 			return "(X) BOOM BOOM BOOM"

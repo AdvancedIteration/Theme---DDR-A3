@@ -23,9 +23,9 @@ local function withCrowdSound(action)
 end
 function A.CrowdBusy()return now()<(A.crowdUntil or -100)end
 function A.PlayCrowd(file,kind)
- if A.CrowdBusy()then log('suppressed '..kind..' crowd reason=playing');return false end
+ if A.CrowdBusy()then return false end
  if kind=='gameplay'and now()<(A.crowdNext or -100)then
-  log('suppressed gameplay crowd reason=end-gap');return false
+  return false
  end
  A.crowdLengths=A.crowdLengths or {}
  local length=A.crowdLengths[file]
@@ -42,12 +42,11 @@ function A.PlayCrowd(file,kind)
   end)then return false end
  else SOUND:PlayOnce(file)end
  A.crowdKind=kind;A.crowdUntil=now()+length;A.crowdNext=A.crowdUntil+5;A.crowdFade=nil
- log('played '..kind..' crowd file='..file..' duration='..length)
  return true
 end
 function A.FadeCrowd()
  if A.crowdKind=='gameplay'and A.CrowdBusy()and A.crowdSound then
-  A.crowdFade=now();log('fade crowd for BreakTime')
+  A.crowdFade=now()
  end
 end
 function A.UpdateCrowdSound()
@@ -56,7 +55,6 @@ function A.UpdateCrowdSound()
  if not withCrowdSound(function(sound)sound:get():volume(gain)end)then return end
  if gain<=0 then
   withCrowdSound(function(sound)sound:stop()end);A.crowdFade=nil;A.crowdUntil=now();A.crowdNext=now()+5
-  log('crowd fade complete')
  end
 end
 local function filesIn(scene,pack)
@@ -131,6 +129,7 @@ function A.CrowdLowLife(pn)
  local life
  if type(IsFloatingPlayer)=='function'and IsFloatingPlayer(pn)then
   local state=FLOATING_STATE and FLOATING_STATE[pn]
+  if FloatingDangerSuppressed(pn)then return false end
   if state then life=FloatingLife(state)end
  end
  if life==nil then
@@ -139,7 +138,7 @@ function A.CrowdLowLife(pn)
  end
  if type(life)~='number'then life=A.crowdLife and A.crowdLife[pn]end
  -- No percentage available: do not guess from the mode-specific Danger state.
- return type(life)=='number'and life<=.20
+ return type(life)=='number'and life<.20
 end
 function A.Start()
  if A.active then A.Stop() end
@@ -153,7 +152,7 @@ function A.Start()
  A.song=GAMESTATE:GetCurrentSong()
  local ok,index=pcall(function()return GAMESTATE:GetLoadingCourseSongIndex()end);A.courseIndex=ok and index or nil
  A.crowdFile=A.active and A.FindCrowd() or nil
- if A.active then ANNOUNCER:SetCurrentAnnouncer('');log('start pack='..A.pack) end
+ if A.active then ANNOUNCER:SetCurrentAnnouncer('') end
 end
 function A.VoiceFiles(scene,pack)
  local files={}
@@ -188,20 +187,20 @@ function A.PlayClearSpeech()
  end
  if not file then return false end
  A.clearSpeechPlayed=true;SOUND:PlayOnce(file)
- log('played cleared speech file='..file);return true
+ return true
 end
 function A.Speak(scene,forced)
  if not A.active then SOUND:PlayAnnouncer(scene);return false end
  local stamp=now()
  if not forced and (stamp-A.last<A.gap or stamp-(A.repeated[scene]or -100)<A.repeatGap) then
-  log('suppressed scene='..scene);return false
+  return false
  end
  local files=A.Files(scene)
  if #files==0 then log('missing scene='..scene..' pack='..A.pack);return false end
  local file=files[math.random(#files)]
- if stamp-(A.repeated[file]or -100)<A.repeatGap then log('suppressed file='..file);return false end
+ if stamp-(A.repeated[file]or -100)<A.repeatGap then return false end
  SOUND:PlayOnce(file);A.last=stamp;A.repeated[scene]=stamp;A.repeated[file]=stamp
- log('played scene='..scene..' file='..file);return true
+ return true
 end
 -- Follow the same health/visibility rules as the on-screen Danger warning.
 -- A combo break alone is not a Danger event (notably the 1st MIX booing cue).
@@ -242,7 +241,7 @@ function A.PlanCrowd()
  local rate=call(call(GAMESTATE,'GetSongOptionsObject','ModsLevel_Current'),'MusicRate') or 1
  if type(rate)~='number' or rate<=0 then rate=1 end
  local plan=A.BuildCrowdSchedule(ending,rate)
- if plan then plan.timing=call(song,'GetTimingData');log('crowd plan end='..plan.ending..' beat-spacing=64')end
+ if plan then plan.timing=call(song,'GetTimingData')end
  return plan
 end
 function A.UpdateCrowdClock()
@@ -276,11 +275,7 @@ function A.CrowdTick(seconds,beat)
   if not A.IsFailed(pn)then alive=true;if A.CrowdLowLife(pn)then skipped=true end end
  end
  if alive and not skipped and late>=-.05 and late<=.75 and seconds<plan.ending then
-  local played=A.PlayCrowd(A.crowdFile,'gameplay')
-  log((played and 'played' or 'skipped')..' crowd slot='..plan.index..' beat='..beat..' music='..seconds)
- else
-  log('skipped crowd slot='..plan.index..' music='..seconds..' reason='..
-   (not alive and 'no-alive-player' or skipped and 'life<=20%' or seconds>=plan.ending and 'song-end' or 'late')..' late='..late)
+  A.PlayCrowd(A.crowdFile,'gameplay')
  end
  plan.index=math.max(plan.index+1,math.floor(beat/plan.spacing)+1)
  A.UpdateCrowdClock()
@@ -375,12 +370,10 @@ function A.BeginCourseSong()
   local health=call(GAMESTATE:GetPlayerState(pn),'GetHealthState')
   if health then A.failed[pn]=health=='HealthState_Dead';A.Health{PlayerNumber=pn,HealthState=health}end
  end
- log('course song reset index='..tostring(A.courseIndex))
 end
 function A.Stop()
  local current=ANNOUNCER:GetCurrentAnnouncer()
  if A.active and (current==nil or current=='') and A3AnnouncerEnabled()then ANNOUNCER:SetCurrentAnnouncer(A.pack) end
- if A.active then log('stop pack='..A.pack) end
  A.active=false
  A.crowdDue=nil;A.crowdEnded=true
  withCrowdSound(function(sound)sound:stop()end)
@@ -429,9 +422,14 @@ function A.Actor()
    if not s.queued then s.queued=true;s:queuecommand('AnnouncerJudge') end
   end,
   AnnouncerJudgeCommand=function(s) s.queued=false;A.Judge() end,
+  SongDanceIntroMessageCommand=function(s,intro)
+   -- On の配信順にかかわらず GO は 1 回だけ鳴らす。
+   s.danceGo=true
+   s:stoptweening():sleep(intro.go):queuecommand('AnnouncerGo')
+  end,
   OnCommand=function(s)
    local top=SCREENMAN:GetTopScreen()
-   if top and top:GetName()=='ScreenGameplay' then s:sleep(BeginReadyDelay()+1.5):queuecommand('AnnouncerGo') end
+   if not s.danceGo and top and top:GetName()=='ScreenGameplay' then s:sleep(BeginReadyDelay()+1.5):queuecommand('AnnouncerGo') end
    if A.active then
     for _,pn in ipairs(GAMESTATE:GetHumanPlayers()) do
      local ok,health=pcall(function()return GAMESTATE:GetPlayerState(pn):GetHealthState()end)

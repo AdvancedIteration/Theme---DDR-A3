@@ -16,7 +16,7 @@
 -- =============================================================
 
 HOLD_WINDOW_ENABLE  = true   -- false で何もしない(元の値のまま。切り分けの第一手)
-HOLD_WINDOW_TRACE   = true
+HOLD_WINDOW_TRACE   = false
 -- 離してよい時間(秒)。SYSTEM SETTING の FREEZE ARROW ASSIST(2026-10-11 に OFF / ON(任意の秒数)へ作り直し)。
 --   OFF = 本家の 0.25 秒 / ON = ユーザーがダイヤルで決めた秒数(HOLD_WINDOW_MIN 〜 HOLD_WINDOW_MAX、0.01 刻み)。
 --   保存先: UserPref "HoldWindowOn"("On" / "Off")と "HoldWindowSec"("1.50" の文字列)。

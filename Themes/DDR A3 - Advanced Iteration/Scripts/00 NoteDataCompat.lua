@@ -70,7 +70,6 @@ function DDRCompatReadNoteData(steps,song)
  end
  if #candidates~=1 then Trace('[EngineCompat] chart ambiguous/missing matches='..#candidates..' '..key);return nil end
  local notes=DDRCompatParseNotes(candidates[1]);cache[key]=notes
- Trace('[EngineCompat] chart source=simfile notes='..#notes..' '..key)
  return notes
 end
 local function segments(td,method)

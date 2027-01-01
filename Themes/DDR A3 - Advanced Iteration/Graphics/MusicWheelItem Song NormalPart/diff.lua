@@ -138,7 +138,6 @@ return Def.ActorFrame{
         -- exposed. This also updates the leaves when the preferred difficulty
         -- did not change, without waiting for a cursor/CurrentSteps message.
         if not self.ParamSong then
-            Trace("[WheelAppearance] difficulty reveal has no song player="..tostring(pn))
             return
         end
         local params={Song=self.ParamSong,Steps=self.FixedSteps}

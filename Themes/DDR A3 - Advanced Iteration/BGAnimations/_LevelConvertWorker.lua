@@ -31,6 +31,7 @@ return Def.ActorFrame{
             -- 譜面ごとのログを件数の 1 行にまとめる(2026-10-30。Scripts が古ければ何もしない)
             if type(LevelConvertNativeChartLogFlush)=="function" then LevelConvertNativeChartLogFlush() end
             if name=="ScreenReloadSongs" then
+                if not reloadPending and ResetCourseWarmup then ResetCourseWarmup() end
                 reloadPending=true
                 return -- engine is replacing Song/Steps objects; never parse here
             end

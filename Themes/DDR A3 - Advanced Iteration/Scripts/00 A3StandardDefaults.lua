@@ -4,6 +4,7 @@ local themeDefaults = {
     ["BoomSync"] = "BPM Sync",
     ["CardLoginDefaultSide"] = "P1",
     ["CharacterSync"] = "BPM Sync",
+    ["CaptureMonitor"] = "NORMAL",
     ["DiscoStars"] = "Normal",
     ["ExtraStageType"] = "NORMAL",
     ["HoldWindowOn"] = "Off",
@@ -83,7 +84,6 @@ local function initialize()
     end
     for key, value in pairs(themeDefaults) do
         if not write(folder .. key .. ".cfg", value) then
-            Trace("[A3StandardDefaults] Initialization pending: " .. key)
             return
         end
     end
@@ -108,7 +108,6 @@ local function initialize()
     end
     local saved = pcall(function() PREFSMAN:SavePreferences() end)
     if not saved then
-        Trace("[A3StandardDefaults] Native preferences not saved; initialization remains pending")
         return
     end
     if write(marker, "done") then Trace("[A3StandardDefaults] Standard defaults initialized") end

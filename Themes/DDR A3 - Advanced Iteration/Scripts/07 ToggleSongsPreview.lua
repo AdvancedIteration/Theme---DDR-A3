@@ -126,8 +126,6 @@ function ToggleSongsPreview(isGroup)
         local hasArt = asset(path)
         if nativeTraceCount < 8 then
             nativeTraceCount = nativeTraceCount + 1
-            Trace("[ToggleSongsUI] Song focus: " .. focusedSongTitle .. " match=" .. tostring(not not song)
-                .. " art=" .. tostring(not not hasArt))
         end
         if not song then return end
         local picture = card:GetChild("Art")
@@ -237,7 +235,6 @@ function ToggleSongsPreview(isGroup)
         panel:visible(true)
         if not reported then
             reported = true
-            Trace("[ToggleSongsUI] Rendering " .. tostring(count) .. " native rows")
         end
     end
 

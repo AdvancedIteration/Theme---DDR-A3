@@ -8,13 +8,16 @@ local function Version()
     local ok, value = pcall(ProductVersion)
     return ok and tostring(value) or "unknown"
 end
+-- LTS Windows builds also advertise 0.4-git-<hash> as ProductVersion.
+local function Legacy(version)
+    return version:match("^0%.4%.19") or version:match("^0%.4%-git%-")
+end
 function DemoSingleAllowedStyleTypes()
     pending = false
     local version = Version()
-    if version:match("^0%.4%.19") then
+    if Legacy(version) then
         if ready then
             pending = true
-            Trace("[DemoSingleCompat] armed legacy pre-song style pin version=" .. version)
         else
             Trace("[DemoSingleCompat] ERROR: legacy guard not ready")
         end
@@ -27,7 +30,7 @@ function DemoSingleGuardActor()
         PlayModeChangedMessageCommand=function()
             if not pending then return end
             pending = false -- consume once; SetCurrentStyle may broadcast other messages.
-            if not Version():match("^0%.4%.19") then return end
+            if not Legacy(Version()) then return end
             local style = GAMESTATE:GetCurrentStyle()
             if not style then
                 Trace("[DemoSingleCompat] ERROR: no style at legacy pre-song event")
@@ -36,9 +39,6 @@ function DemoSingleGuardActor()
             local before = style:GetName()
             GAMESTATE:SetCurrentStyle("versus")
             local selected = GAMESTATE:GetCurrentStyle()
-            Trace("[DemoSingleCompat] legacy pre-song style=" .. tostring(before)
-                .. " -> " .. tostring(selected and selected:GetName())
-                .. " steps=" .. tostring(selected and selected:GetStepsType()))
         end,
         ScreenChangedMessageCommand=function() pending = false end,
         OffCommand=function() pending = false; ready = false end,

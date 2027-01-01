@@ -1,7 +1,9 @@
-local pn = ...
+local pn, lessonDemo = ...
+lessonDemo = lessonDemo == "lesson-demo"
 local pnStr = ToEnumShortString(pn)
 
 local function OwnFlare()
+	if lessonDemo then return nil end
 	if type(FlareModeForPlayer) == "function" then return FlareModeForPlayer(pn) end
 	return FlareMode
 end
@@ -36,6 +38,7 @@ local GHOST_TINT = 0
 -- LIFE4(バッテリー/oni)判定。true のとき下地を隠す等の分岐に使う(現行維持)。
 local lifeTypeLogged = {}
 local function LifeFrame(pn)
+	if lessonDemo then return false end
 	-- The available API, not Lua's version, determines the gauge type.
 	-- PlayerIsUsingModifier('battery') returns false on OutFox even for LIFE4.
 	local ok, life = pcall(function()
@@ -45,7 +48,6 @@ local function LifeFrame(pn)
 		local k = tostring(pn) .. ":" .. tostring(life)
 		if not lifeTypeLogged[k] then
 			lifeTypeLogged[k] = true
-			Trace("[LifeFrameCompat] pn=" .. tostring(pn) .. " life=" .. tostring(life) .. " Lua=" .. tostring(_VERSION))
 		end
 		return life == 'LifeType_Battery'
 	end
@@ -53,7 +55,7 @@ local function LifeFrame(pn)
 end
 
 -- 段位コースか(表示分岐用)
-local function IsDan() return (IsDanCourse and IsDanCourse()) and true or false end
+local function IsDan() return not lessonDemo and (IsDanCourse and IsDanCourse()) and true or false end
 
 local function dir(v) return (pn==PLAYER_2 and v or -v) end
 
@@ -176,9 +178,7 @@ do
 			SKIN_DIR = dir
 			SKIN = SKIN_DIM[skin]
 			if SKIN.barW then BAR_W = SKIN.barW end   -- 版ごとのバーの幅(エンジンのマスクの幅は metrics のピルで合わせる)
-			Trace("[DDRSelection] ゲージ skin=" .. skin)
 		else
-			Trace("[DDRSelection] ゲージの素材が揃っていないので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -231,7 +231,6 @@ do
 		pcall(function() under = THEME:GetPathB("", dir .. "under", true) end)
 		pcall(function() pills = THEME:GetPathB("", dir .. "pills", true) end)
 		if under ~= "" and pills ~= "" then
-			Trace("[DDRSelection] ゲージ(ピル方式) skin=" .. skin)
 			local p1 = (pn == PLAYER_1)
 			local t = Def.ActorFrame{
 				Name="LifeFrame",
@@ -259,7 +258,6 @@ do
 			end
 			return t
 		else
-			Trace("[DDRSelection] ゲージ(ピル方式)の素材が揃っていないので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -287,7 +285,6 @@ do
 		pcall(function() sLives = THEME:GetPathB("", d .. "battery lives 1x5", true) end)
 		pcall(function() sLost  = THEME:GetPathB("", d .. "battery lost 1x4", true) end)
 		if sLives ~= "" and sLost ~= "" then
-			Trace("[DDRSelection] バッテリー(版の絵) skin=" .. skin)
 			local p1 = (pn == PLAYER_1)
 			local function LivesNow()
 				local n = nil
@@ -335,7 +332,6 @@ do
 				};
 			}
 		else
-			Trace("[DDRSelection] バッテリーの絵が揃っていないので従来のまま skin=" .. tostring(skin))
 		end
 	end
 end
@@ -456,7 +452,14 @@ local function GaugeLayerSprite(kind, state, presetTexture)
 		InitCommand=function(s) s:x(pn==PLAYER_1 and -8 or 10) end,
 		OnCommand=function(s)
 			Setup(s, state or "normal")
-			Refresh(s)
+            if lessonDemo then
+                s:ztest(false):zwrite(false)
+                -- Attract: fixed half life, with the same moving texture as gameplay.
+                if kind=="overlay" then
+                    if pn==PLAYER_1 then s:cropright(.5) else s:cropleft(.5) end
+                end
+            end
+            Refresh(s)
 		end,
 		-- FLOATING: レベルが変わったら自分の状態のテクスチャと色を当て直す(表示 / 非表示は変えない)
 		FloatingLevelChangedMessageCommand=function(s, param)
@@ -495,6 +498,7 @@ end
 -- 白→フレア色へ GHOST_TINT だけ寄せた色を返す(ゴーストの着色用)
 -- 状態ごとの 3 枚をまとめた枠(GAUGE_LAYER_PER_STATE = false なら従来の 1 枚)
 local function GaugeStateLayers(kind)
+	if lessonDemo then return GaugeLayerSprite(kind, "normal") end
 	if not GAUGE_LAYER_PER_STATE then
 		return Def.ActorFrame{ GaugeLayerSprite(kind, nil) }
 	end
@@ -732,11 +736,9 @@ local function X2BatteryFrame()
 	local pCell = ""
 	pcall(function() pCell = THEME:GetPathB("", SKIN_DIR .. "battery cell", true) end)
 	if pCell == "" then
-		Trace("[DDRSelection] X2 の電池の素材(battery cell)が無いので出しません")
 		return Def.Actor{}
 	end
 	local B = (SKIN.cellStyle and CELL_STYLES[SKIN.cellStyle]) or X2_BATTERY
-	Trace("[DDRSelection] 区画の電池 style=" .. tostring(B.style or "X2") .. " pn=" .. tostring(pn))
 	local fill, flash = {}, {}
 	local mode, lit, clock = "none", 0, 0
 	local function LifeMeter()
@@ -843,10 +845,8 @@ local function ExtBatteryFrame()
 	end
 	local pPatch, pFrame, pGreen, pOff, pRed = Opt("battery patch"), Opt("battery frame"), Opt("battery green (stretch)"), Opt("battery off"), Opt("battery red")
 	if pPatch == "" or pFrame == "" or pGreen == "" or pOff == "" or pRed == "" then
-		Trace("[DDRSelection] EXTREME の電池の素材が揃っていないので出しません")
 		return Def.Actor{}
 	end
-	Trace("[DDRSelection] EXTREME の電池 pn=" .. tostring(pn))
 	local B = EXT_BATTERY
 	local p1 = (pn == PLAYER_1)
 	local sgn = p1 and -1 or 1
@@ -1206,5 +1206,5 @@ return Def.ActorFrame{
 
 	-- フレアゲージの判定受信・計算部分(存在する場合のみ読み込む)。
 	-- 段位では未使用のため、flareフォルダが無くてもここで落ちないようガード。
-	hasFlareCalc and LoadActor("flare", pn) or Def.Actor{};
+	not lessonDemo and hasFlareCalc and LoadActor("flare", pn) or Def.Actor{};
 };

@@ -8,7 +8,6 @@ end
 local t = Def.ActorFrame{
     -- Off begins before WaitForChildrenBeforeTweeningOut; out.On begins afterwards.
     OffCommand=function()
-        Trace(string.format("[SelectionOptionsVisual] close-start t=%.3f", GetTimeSinceStart()))
         MESSAGEMAN:Broadcast("SelectionOptionsClosing")
     end,
 	Def.Quad{
@@ -133,7 +132,6 @@ t[#t+1] = Def.ActorFrame{
 			for _, pn in ipairs(GAMESTATE:GetHumanPlayers()) do
 				MESSAGEMAN:Broadcast("MenuLeft" .. ToEnumShortString(pn))
 			end
-			Trace(string.format("[DDRSelection] オプション画面: 強制値にフォーカスを移しました(%d 行 x 人)", moved))
 		end
 		local function EnforceSelection() end
 
@@ -245,13 +243,11 @@ t[#t+1] = Def.ActorFrame{
 					if (lastRow[pn] == n - 1 and cur == 0) or (lastRow[pn] == 0 and cur == n - 1) then
 						closing = true
 						PlayOptionsCloseSound()
-						Trace("[Options] 端で回った。オプションを閉じます")
 						-- IMPORTANT: "SM_GoToNextScreen" で閉じると各行の SaveSelections(ExportOptions)が
 						-- 走らず、変更が捨てられる(2026-09-20 ユーザー報告)。Exit 行で決定したときにエンジンが
 						-- 通す "SM_ExportOptions"(全行を Export してから SM_GoToNextScreen)で閉じる。
 						-- exe に登録名あり(AutoScreenMessage)。ExportOnChange の行は元から即時保存。
 						if not pcall(function() screen:StartTransitioningScreen("SM_ExportOptions") end) then
-							Trace("[Options] SM_ExportOptions が使えないので SM_GoToNextScreen で閉じます(変更は保存されない)")
 							if not pcall(function() screen:StartTransitioningScreen("SM_GoToNextScreen") end) then
 								pcall(function() screen:Cancel() end)
 							end
@@ -268,7 +264,11 @@ t[#t+1] = Def.ActorFrame{
             local ok, index, choice, count = pcall(function()
                 local i = screen:GetCurrentRowIndex(pn)
                 local row = screen:GetOptionRow(i)
-                return i, row:GetChoiceInRowWithFocus(pn), row:GetNumChoices()
+                local n = row:GetNumChoices()
+                if row:GetName()=="CharacterOutfit" then
+                    n = #DDRCharacterOutfits.PlaySelection(screen,pn).labels
+                end
+                return i, row:GetChoiceInRowWithFocus(pn), n
             end)
             if ok and type(index)=="number" and type(choice)=="number" and type(count)=="number" then
                 return {index=index,choice=choice,count=count}
@@ -299,6 +299,7 @@ t[#t+1] = Def.ActorFrame{
         end
         local function LockKind(pn,name)
             if name=="Characters" and DanceStageNoneFocused(screen,pn) then return "character",true end
+            if name=="CharacterOutfit" and #DDRCharacterOutfits.PlaySelection(screen,pn).labels==1 then return "outfit",true end
             if name=="ConstantMs" and IsMsLocked(pn) then return "ms",CONSTANT_LOCK_BUZZ end
             if name=="Constant" and IsAppearanceBlocking(pn) then return "constant",CONSTANT_LOCK_BUZZ end
             if ASSIST[name]~=nil and IsFlareLocked(pn) then return "assist",ASSIST_LOCK_BUZZ end
@@ -346,11 +347,17 @@ t[#t+1] = Def.ActorFrame{
             if kind then
                 -- Fallback if the SystemLayer guard is unavailable; preserve locked focus.
                 local value
-                if kind=="ms" then value=lastMs[pn]
+                if kind=="outfit" or kind=="character" then
+                    local g, slot=DDRCharacterOutfits.play.current(pn)
+                    value=(kind=="outfit" and slot or g.index)-1
+                elseif kind=="ms" then value=lastMs[pn]
                 elseif kind=="constant" then value=lastConst[pn]
                 elseif kind=="assist" then value=lastAssist[pn] and lastAssist[pn][current.index] end
-                if value~=nil then pcall(function()screen:GetOptionRow(current.index):SetChoiceInRowWithFocus(pn,value)end) end
+                if type(value)=="number" then pcall(function()screen:GetOptionRow(current.index):SetChoiceInRowWithFocus(pn,value)end) end
                 FeedbackOnce(event,current.index,buzz)
+            elseif name=="CharacterOutfit" and current.choice>=current.count then
+                screen:GetOptionRow(current.index):SetChoiceInRowWithFocus(pn,current.count-1)
+                FeedbackOnce(event,current.index,true)
             elseif AtChoiceEnd(previous,current,b) then
                 FeedbackOnce(event,current.index,true)
             end
@@ -395,7 +402,6 @@ t[#t+1] = Def.ActorFrame{
 			for _,player in ipairs(GAMESTATE:GetHumanPlayers()) do
 				if ShortcutMatch(shortcuts[player].OptionsPopup,player,event,keys,false) then
 					closing=true
-					Trace("[OptionsShortcut] save and close "..screen:GetName().." "..tostring(player))
 					self:queuecommand("SaveAndClose")
 					return true
 				end
@@ -404,7 +410,6 @@ t[#t+1] = Def.ActorFrame{
 		end
 		screen:AddInputCallback(self.closeInput)
 		DDR_OPTIONS_CLOSE_INPUT={screen=screen,filter=self.closeInput}
-		Trace("[OptionsShortcut] registered "..screen:GetName())
 	end,
 	SaveAndCloseCommand=function(self)
 		local screen=self.optionsScreen

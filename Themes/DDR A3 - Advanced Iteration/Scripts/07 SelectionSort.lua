@@ -20,7 +20,6 @@ function SelectionSortBuild()
 			local song = songs[key]
 			if not song then
 				missing = missing+1
-				Trace("[SelectionSort] 未収録 " .. key)
 			elseif not seen[key] then
 				seen[key] = true
 				local steps = GenreSortSteps(song, pn, data.st)

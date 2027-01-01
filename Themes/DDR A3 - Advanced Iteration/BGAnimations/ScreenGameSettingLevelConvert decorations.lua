@@ -11,7 +11,7 @@ local COMPARE_FONT, COMPARE_FONT_SCALE, COMPARE_OUTLINE_RADIUS = "_notosans medi
 local UI_FONT = "Common Normal"
 local languageOK, language = pcall(function() return THEME:GetCurLanguage() end)
 if languageOK and language == "ko" then
-	UI_FONT, COMPARE_FONT = "_levelconvert ko 20px", "_levelconvert ko 20px"
+	UI_FONT, COMPARE_FONT = "Korean/_levelconvert ko 20px", "Korean/_levelconvert ko 20px"
 end
 local G = LevelConvertGroups
 if type(G) ~= "table" or type(G.List) ~= "function" or type(G.Save) ~= "function" or type(G.Songs) ~= "function" then

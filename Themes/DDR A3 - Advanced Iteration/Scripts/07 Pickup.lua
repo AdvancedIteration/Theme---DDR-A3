@@ -66,7 +66,6 @@ function PickupHighestClear(pn)
         end
         data.PickupHighestClear,data.PickupHistoryScanned=highest,true
         if SaveDDRProfileData(pn,data)~=true then Log('history-save-failed pn='..tostring(pn)) end
-        Log('history pn='..tostring(pn)..' highest='..highest)
     end
     progress[id]=highest;return highest
 end
@@ -137,7 +136,6 @@ function PickupSortBuild()
         if #list>0 then
             data.levels[#data.levels+1]=index;data.folders[index]=list;data.count=data.count+#list
         end
-        Log('catalog '..folder..' count='..#list..' limit='..PickupLimit(master,folder))
     end
     return data
 end
@@ -177,7 +175,7 @@ function PickupApplyInitial()
         end
         if d and d.PickupFirstPlayPending then d.PickupFirstPlayPending=nil;SaveDDRProfileData(pn,d) end
     end
-    Log('initial FIRST STEP');return true
+    return true
 end
 function PickupRecordClears()
     if (type(GuestHowToPlayArmed)=='function' and GuestHowToPlayArmed()) or (type(LCYLIsPlaying)=='function' and LCYLIsPlaying()) then return end
@@ -203,7 +201,6 @@ function PickupRecordClears()
                     if SaveDDRProfileData(pn,d)~=true then Log('clear-save-failed pn='..tostring(pn)) end
                     progress[Id(pn)]=best
                 end
-                Log('clear pn='..tostring(pn)..' highest='..best..' unlocked='..tostring(best>=7))
             end
         end
     end

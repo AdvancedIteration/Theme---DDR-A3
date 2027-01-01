@@ -69,7 +69,6 @@ local function FootDiffNoSong(event, pn)
   if DIFF_ORDER[new] ~= cur then
     GAMESTATE:SetPreferredDifficulty(pn, DIFF_ORDER[new])
     SOUND:PlayOnce(THEME:GetPathS("","_MusicWheel change"))
-    Trace("[SelectMusic] 曲なしで難易度変更 " .. ToEnumShortString(pn) .. " -> " .. DIFF_ORDER[new])
   end
   return true
 end
@@ -135,12 +134,10 @@ local function MenuTimerPickSong(top)
           end
         end)
       end
-      Trace("[MenuTimer] 時間切れ: 曲の上ではないので曲を選ぶ " .. tostring(song:GetDisplayMainTitle()) .. " try=" .. try)
       return true
     end
     table.remove(cands, i)
   end
-  Trace("[MenuTimer] 時間切れ: 曲を選べなかった(エンジンのランダム選曲に任せる)")
   if timer then pcall(function() timer:start() end) end
   return false
 end
@@ -152,23 +149,19 @@ local function ChangeStyleLive(styleName)
   if not mw then Trace("[StyleChange] MusicWheel not found"); return false end
 
   local okStyle, errStyle = pcall(function() GAMESTATE:SetCurrentStyle(styleName) end)
-  Trace("[StyleChange] SetCurrentStyle("..tostring(styleName)..") ok="..tostring(okStyle).." err="..tostring(errStyle))
   if not okStyle then return false end
 
   -- MusicWheelに曲リストを組み直させる。ソート順は現状を維持したいので取得を試み、
   -- 取れなければPreferredにフォールバックする。
   local sort
   local okSort = pcall(function() sort = GAMESTATE:GetSortOrder() end)
-  Trace("[StyleChange] GetSortOrder ok="..tostring(okSort).." sort="..tostring(sort))
   if not okSort or not sort then sort = "SortOrder_Preferred" end
 
   local okCS, errCS = pcall(function() mw:ChangeSort(sort) end)
-  Trace("[StyleChange] ChangeSort("..tostring(sort)..") ok="..tostring(okCS).." err="..tostring(errCS))
   return true
 end
 
 local function ChangeStyleReload(styleName)
-  Trace("[StyleChange] reload mode -> "..tostring(styleName))
   setenv("ForceStyle", styleName)
   SCREENMAN:SetNewScreen("ScreenSelectMusic")
   return true
@@ -185,7 +178,6 @@ local function HandleStyleChange()
   -- 交互に切り替える。方向で決めないことで MenuLeft+MenuDown が空く。
   local target = (currentStyle == "double") and "single" or "double"
 
-  Trace("[StyleChange] triggered: "..currentStyle.." -> "..target.." mode="..STYLE_CHANGE_MODE)
   if STYLE_CHANGE_MODE == "reload" then
     return ChangeStyleReload(target)
   else
@@ -218,7 +210,6 @@ end
 local function OpenOptionsPopup()
   local top = SCREENMAN:GetTopScreen()
   if not top or top:GetName() ~= "ScreenSelectMusic" then return false end
-  Trace("[SelectMusic] open options popup (Select)")
   -- MENU_TIMER : 残り 10 秒以内なら 1 訪問 1 回だけ +10(→ Scripts/05 MenuTimer.lua / docs/menu-timer.md)。
   -- 積む前(最前面がまだこの画面のうち)に呼ぶこと。
   if type(MenuTimerOptionsBonus) == "function" then MenuTimerOptionsBonus("SelectMusic wheel", top) end
@@ -276,6 +267,7 @@ local function HandleCategory(mw)
   if name == "CatBpm" and BPM_SORT_ENABLE then BpmSortGo(); return true end
   if name == "CatVersion" and VERSION_SORT_ENABLE then return VersionSortGo() end
   if name == "CatTitle" and TITLE_SORT_ENABLE then return TitleSortGo() end
+  if name == "CatEvent" and EVENT_SORT_ENABLE then EventSortGo(); return end
   if name == "CatPickup" then PickupSortGo(); return end
   if name == "CatSelection" and SELECTION_SORT_ENABLE then return SelectionSortGo() end
   if RANK_SORT_ENABLE and RankSortResolveCategory(name) then return RankSortGo(name) end
@@ -285,7 +277,6 @@ local function HandleCategory(mw)
   -- LEVEL_SORT_ALL : 新レベルソートが有効なら「レベルから選ぶ」は自前ホイールの画面へ(→ Scripts/07 LevelSortAll.lua)
   if name == "CatLevel" and type(LevelSortAllUse) == "function" and LevelSortAllUse() then
     CUSTOM_SONG_CATEGORY = "CatLevel"
-    Trace("[LevelSortAll] CatLevel -> ScreenSelectLevel")
     SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
     SELECT_MUSIC_QUICK_OUT = true
     -- 並び替えとして切り替える(カード / ワイドバー以外の入退場を出さない)
@@ -295,7 +286,6 @@ local function HandleCategory(mw)
     top:StartTransitioningScreen("SM_GoToNextScreen")
     return true
   end
-  Trace(string.format("[Category] decide name=%s sort=%s", tostring(name), tostring(sort)))
   if sort == nil then
     -- コース / 段位認定 は並び替えではなく画面遷移。処理はエンジンに任せるが、
     -- 行き来を並び替えの一種として見せたいので音だけ合わせる。
@@ -321,7 +311,6 @@ local function HandleCategory(mw)
     -- 自前のソート(曲名 / ジャンル / バージョン / クリアランク / BPM / レベル)はエンジンの ModeMenu に並べられないため。
     -- 旧経路(ApplyModeMenuSort + ModeMenuWatch)は MODEMENU_CUSTOM = false で戻せる。
     if MODEMENU_CUSTOM ~= false then
-      Trace("[Category] 同じカテゴリ name=" .. tostring(name) .. " -> 自前の ModeMenu")
       MODEMENU_PENDING = name
       SOUND:PlayOnce(THEME:GetPathS("MusicWheel", "sort"))
       SELECT_MUSIC_QUICK_OUT = true
@@ -331,7 +320,6 @@ local function HandleCategory(mw)
       top:StartTransitioningScreen("SM_GoToNextScreen")
       return true
     end
-    Trace("[Category] 同じカテゴリ name=" .. tostring(name) .. " -> ModeMenu")
     MODEMENU_ENTER_CATEGORY = name   -- 見張り(ModeMenuWatch)がカーソルを合わせる先
     if not ApplyModeMenuSort(mw) then
       -- 切り替わらなかったときだけテーマ側で音を出す(押した手応えのため)
@@ -550,7 +538,6 @@ local function EncoreReveal(why)
     local mw = SCREENMAN:GetTopScreen():GetChild("MusicWheel")
     if mw then mw:stoptweening():diffusealpha(1) end
   end)
-  Trace("[Encore] ホイールを出す(" .. tostring(why) .. ")")
   MESSAGEMAN:Broadcast("WheelFlashAll")
 end
 
@@ -594,10 +581,10 @@ local function ModeMenuWatch(s, dt)
       if now == "CatBpm" and BPM_SORT_ENABLE then BpmSortGo(); return end
       if now == "CatVersion" and VERSION_SORT_ENABLE then VersionSortGo(); return end
       if now == "CatTitle" and TITLE_SORT_ENABLE then TitleSortGo(); return end
+      if now == "CatEvent" and EVENT_SORT_ENABLE then EventSortGo(); return end
       if now == "CatSelection" and SELECTION_SORT_ENABLE then SelectionSortGo(); return end
       if RANK_SORT_ENABLE and RankSortResolveCategory(now) then RankSortGo(now); return end
       if now == "CatGenre" and GENRE_SORT_ENABLE then GenreSortGo(); return end
-      Trace(string.format("[Category] ModeMenu を抜けた sort=%s now=%s (opening を解除)", so, tostring(now)))
     end
     return
   end
@@ -608,8 +595,6 @@ local function ModeMenuWatch(s, dt)
     s.placed = false
     s.placeTime = 0
     s.want = ModeMenuIndexOf(MODEMENU_ENTER_CATEGORY)
-    Trace(string.format("[Category] ModeMenu に入った enter=%s want=%s",
-      tostring(MODEMENU_ENTER_CATEGORY), tostring(s.want)))
   end
 
   local n, idx = 0, nil
@@ -631,7 +616,6 @@ local function ModeMenuWatch(s, dt)
       pcall(function() after = mw:GetCurrentIndex() % n end)
       if after == s.want then
         s.placed = true
-        Trace(string.format("[Category] ModeMenu のカーソルを %d -> %d へ(%.2f 秒)", idx, after, s.placeTime))
       end
       idx = after
     end
@@ -643,8 +627,6 @@ local function ModeMenuWatch(s, dt)
     s.lastHover = hover
     CATEGORY_OPENING = hover
     local ok, err = pcall(function() THEME:ReloadMetrics() end)
-    Trace(string.format("[Category] ModeMenu hover idx=%d -> opening=%s reload=%s%s",
-      idx, hover, tostring(ok), ok and "" or (" " .. tostring(err))))
   end
 end
 
@@ -706,6 +688,7 @@ return Def.ActorFrame{
     if want == "CatBpm" and BPM_SORT_ENABLE then BpmSortGo(); return end
     if want == "CatVersion" and VERSION_SORT_ENABLE then VersionSortGo(); return end
     if want == "CatTitle" and TITLE_SORT_ENABLE then TitleSortGo(); return end
+    if want == "CatEvent" and EVENT_SORT_ENABLE then EventSortGo(); return end
     if want == "CatSelection" and SELECTION_SORT_ENABLE then SelectionSortGo(); return end
     if RANK_SORT_ENABLE and RankSortResolveCategory(want) then RankSortGo(want); return end
     if want == "CatGenre" and GENRE_SORT_ENABLE then
@@ -726,11 +709,9 @@ return Def.ActorFrame{
       if items <= n and n > 0 then
         if not DDRSELECTION_WHEEL_RELOADED then
           DDRSELECTION_WHEEL_RELOADED = true
-          Trace(string.format("[DDRSelection] Preferred のホイールが空(items=%d custom=%d)。選曲画面を作り直します", items, n))
           SCREENMAN:SetNewScreen("ScreenSelectMusic")
           return
         else
-          Trace(string.format("[DDRSelection] Preferred のホイールが空のまま(items=%d)。作り直しは 1 回だけ", items))
         end
       else
         DDRSELECTION_WHEEL_RELOADED = false
@@ -747,8 +728,6 @@ return Def.ActorFrame{
       if self.restoreTries < RESTORE_MAX_TRIES then
         self:sleep(RESTORE_POLL_SECONDS):queuecommand("RestoreSort")
       else
-        Trace(string.format("[Category] ソート復元を打ち切り want=%s now=%s locked=%s",
-          tostring(want), tostring(now), tostring(locked)))
       end
       return
     end
@@ -760,14 +739,11 @@ return Def.ActorFrame{
     if type(EntryCategoryName) == "function" then
       local guess = EntryCategoryName()
       if guess ~= now then
-        Trace(string.format("[Category] 入場時のソートの想定違い guess=%s now=%s",
-          tostring(guess), tostring(now)))
       end
     end
 
     if guestSort then
       GUEST_SORT_APPLIED = true
-      Trace(string.format("[Category] ゲストなのでソートを %s で始めます(now=%s)", tostring(want), tostring(now)))
       -- 並び替えが落ち着いたら、言語に合わせたジャンルのフォルダ(J-POP / 洋楽)を開いて曲に乗せる
       if GUEST_OPEN_GENRE then
         self.guestFolderTries = 0
@@ -776,8 +752,6 @@ return Def.ActorFrame{
     end
     if want == now then return end   -- 既に一致。触らない
 
-    Trace(string.format("[Category] ソート復元 %s -> %s (try=%d)",
-      tostring(now), tostring(want), self.restoreTries))
     -- 通常のカテゴリ決定とまったく同じ経路。ソートが変わるので ChangeSort は成功する。
     ApplyCategorySort(mw, want, CategorySortOrder(want))
   end,
@@ -829,7 +803,6 @@ return Def.ActorFrame{
       end
     end
     if not pick then
-      Trace("[Category] ゲスト: ジャンル " .. tostring(genre) .. " の曲が無いのでフォルダを開かない")
       return
     end
     local song = pick.s
@@ -838,9 +811,6 @@ return Def.ActorFrame{
     pcall(function() GAMESTATE:SetCurrentSong(song) end)
     if GUEST_FOLDER_NOTIFY then
       local okPost, errPost = pcall(function() top:PostScreenMessage("SM_SongChanged", 0) end)
-      Trace(string.format("[Category] ゲスト: フォルダ %s を開く 曲=%s SelectSong=%s/%s SM_SongChanged=%s%s", tostring(genre),
-        tostring(song:GetDisplayMainTitle()), tostring(okSel), tostring(sel), tostring(okPost),
-        okPost and "" or (" " .. tostring(errPost))))
       if okPost then return end
     end
     local mute = false
@@ -851,8 +821,6 @@ return Def.ActorFrame{
         if path and path ~= "" then SOUND:PlayMusicPart(path, type(DDRRandomAudioPreviewStart) == "function" and DDRRandomAudioPreviewStart(song) or song:GetSampleStart(), song:GetSampleLength(), 0, 1.5, true) end
       end)
     end
-    Trace(string.format("[Category] ゲスト: フォルダ %s を開く 曲=%s SelectSong=%s/%s", tostring(genre),
-      tostring(song:GetDisplayMainTitle()), tostring(okSel), tostring(sel)))
   end,
 
   EncorePickCommand=function(self)
@@ -867,7 +835,6 @@ return Def.ActorFrame{
       if self.encoreTries < RESTORE_MAX_TRIES then
         self:sleep(RESTORE_POLL_SECONDS):queuecommand("EncorePick")
       else
-        Trace("[Encore] 打ち切り: " .. tostring(why) .. " now=" .. now .. " locked=" .. tostring(locked))
         EncoreReveal("打ち切り")
       end
     end
@@ -900,22 +867,16 @@ return Def.ActorFrame{
       local idx, curTitle = -1, "?"
       pcall(function() idx = mw:GetCurrentIndex() end)
       pcall(function() curTitle = GAMESTATE:GetCurrentSong():GetMainTitle() end)
-      Trace(string.format("[Encore] %s: 対象曲 = %s/%s(%s。候補 %d 件)SelectSong ok=%s result=%s section=%s reopen=%s setcur=%s idx=%s cur=%s try=%d",
-        tostring(when), tostring(song:GetGroupName()), tostring(song:GetMainTitle()), tostring(self.encoreHow),
-        tonumber(self.encoreN) or 0, tostring(okSel), tostring(sel), tostring(section), tostring(okSec), tostring(okCur),
-        tostring(idx), tostring(curTitle), self.encoreTries))
     end
 
     if not self.encoreSorted then
       self.encoreSorted = true
       -- 並び替えの前に鳳を選んでおく(ChangeSort は選んでいた曲を新しいソートでも選び直す)
       if OnTarget() then
-        Trace("[Encore] 入場時点で既に対象曲の上(SetPreferredSong が効いた)")
       else
         Select("並び替え前")
       end
       if now ~= want then
-        Trace("[Encore] ソート " .. now .. " -> " .. want)
         ApplyCategorySort(mw, "CatLevel", want)
         Retry("並び替え待ち")
         return
@@ -927,7 +888,6 @@ return Def.ActorFrame{
     if not settled then Retry("IsSettled 待ち") return end
     -- 保険: 並び替え後に対象曲から外れていたら選び直す(そのソートに曲が無いなど)
     if OnTarget() then
-      Trace("[Encore] 並び替え後も対象曲の上。完了 try=" .. tostring(self.encoreTries))
     else
       Select("並び替え後")
     end
@@ -941,7 +901,8 @@ return Def.ActorFrame{
     if name == "CatBpm" and BPM_SORT_ENABLE then BpmSortGo(); return end
     if name == "CatVersion" and VERSION_SORT_ENABLE then VersionSortGo(); return end
     if name == "CatTitle" and TITLE_SORT_ENABLE then TitleSortGo(); return end
-    if name == "CatPickup" then PickupSortGo(); return end
+    if name == "CatEvent" and EVENT_SORT_ENABLE then EventSortGo(); return end
+  if name == "CatPickup" then PickupSortGo(); return end
   if name == "CatSelection" and SELECTION_SORT_ENABLE then SelectionSortGo(); return end
     if RANK_SORT_ENABLE and RankSortResolveCategory(name) then RankSortGo(name); return end
     if name == "CatGenre" and GENRE_SORT_ENABLE then GenreSortGo(); return end
@@ -967,8 +928,6 @@ return Def.ActorFrame{
     if name == nil then return end
 
     local sort = CategorySortOrder(name)
-    Trace(string.format("[Category] apply pending=%s sort=%s wheel=%s",
-      tostring(name), tostring(sort), tostring(mw ~= nil)))
     if mw ~= nil and sort ~= nil then
       -- 画面に入った時点の CustomWheelItems() はまだ前のソートで評価されているので、
       -- ここも ApplyCategorySort を通して並べ直す(ホイールのボタンから開いたときと同じ)。
@@ -1025,12 +984,10 @@ return Def.ActorFrame{
         self.entryJackets=true
         self.entryJacketsAt=GetTimeSinceStart()
         MESSAGEMAN:Broadcast("WheelJacketsEntryPrepare")
-        Trace("[JacketEntry] prepare native wheel")
         self:SetUpdateFunction(function(actor,dt)
           if GetTimeSinceStart()-actor.entryJacketsAt<.60 then return end
           actor:SetUpdateFunction(nil);actor.entryJackets=false
           MESSAGEMAN:Broadcast("WheelJacketsEntryFinish")
-          Trace("[JacketEntry] finish native wheel")
         end)
       end
     end,
@@ -1059,7 +1016,6 @@ return Def.ActorFrame{
       if PENDING_COURSE_SCREEN and top and top:GetName() == "ScreenSelectMusic" then
         local dest = PENDING_COURSE_SCREEN
         PENDING_COURSE_SCREEN = nil
-        Trace("[SortList] go -> " .. tostring(dest))
         if dest == "ScreenSelectLevel" then
           -- 新レベルソートは単曲のまま。並び替えとして切り替える(→ Scripts/07 LevelSortAll.lua)
           if type(SelectQuickMark) == "function" then SelectQuickMark("sortlist music -> level") end
@@ -1130,12 +1086,10 @@ return Def.ActorFrame{
       if MenuTimerIsPopupName(name) then
         if not mtPopupOpen then
           mtPopupOpen = true
-          Trace("[MenuTimer] ScreenSelectMusic: ポップアップ " .. name .. " を見張る 残り=" .. tostring(MenuTimerSeconds(mtScreen)))
         end
         local sec = MenuTimerSeconds(mtScreen)
         if sec ~= nil and sec <= 0 and not mtExpiredUnderPopup then
           mtExpiredUnderPopup = true
-          Trace("[MenuTimer] ScreenSelectMusic: ポップアップ(" .. name .. ")の下で 00 になった")
         end
       elseif name == "ScreenSelectMusic" and mtPopupOpen then
         mtPopupOpen = false
@@ -1146,15 +1100,11 @@ return Def.ActorFrame{
           local transitioning = false
           pcall(function() transitioning = top:IsTransitioning() end)
           if transitioning or PENDING_COURSE_SCREEN ~= nil then
-            Trace("[MenuTimer] ScreenSelectMusic: 画面が移るので投げ直さない")
           else
-            Trace("[MenuTimer] ScreenSelectMusic: ポップアップが閉じた(残り " .. tostring(sec) .. ")。"
-              .. tostring(MENUTIMER_REFIRE_DELAY or 0.3) .. " 秒後に SM_MenuTimer を投げ直す")
             self:sleep(MENUTIMER_REFIRE_DELAY or 0.3):queuecommand("MenuTimerRefire")
             return
           end
         else
-          Trace("[MenuTimer] ScreenSelectMusic: ポップアップが閉じた(残り " .. tostring(sec) .. ")")
         end
       end
       self:sleep(0.1):queuecommand("MenuTimerPoll")
@@ -1170,7 +1120,6 @@ return Def.ActorFrame{
       if sec ~= nil and sec > 0 then
         pcall(function() mtScreen:GetChild("Timer"):start() end)
       end
-      Trace("[MenuTimer] 時間切れの後 残り=" .. tostring(sec))
       self:sleep(0.1):queuecommand("MenuTimerPoll")
     end,
     MenuTimerRefireCommand=function(self)
@@ -1190,8 +1139,6 @@ return Def.ActorFrame{
         self:sleep(0.2):queuecommand("MenuTimerResume")
         return
       else
-        Trace("[MenuTimer] ScreenSelectMusic: 投げ直しを見送る top=" .. name .. " transitioning=" .. tostring(transitioning)
-          .. " 残り=" .. tostring(sec))
       end
       self:sleep(0.1):queuecommand("MenuTimerPoll")
     end,
@@ -1210,7 +1157,6 @@ return Def.ActorFrame{
     if not pn or not GAMESTATE:IsHumanPlayer(pn) then return end
     local action=B2LKeypadTestAction(param.Key,pn)
     if not action then return end
-    Trace("[B2LKeypadAction] side="..param.Side.." key="..tostring(param.Key).." action="..action)
     HandleShortcut(action,pn)
   end,
   SongChosenMessageCommand=function(self) self.b2lSongChosen=true;self:playcommand("Off") end;

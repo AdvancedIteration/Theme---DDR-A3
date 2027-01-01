@@ -8,7 +8,7 @@
 
 LEVEL_CONVERT_ENABLE = true
 local FINAL_LEVEL_THRESHOLD = 0.54
-LEVEL_CONVERT_TRACE  = true      -- ログイン時に全曲を判定して件数と一覧をログに出す(1 起動 1 回)
+LEVEL_CONVERT_TRACE  = false      -- ログイン時に全曲を判定して件数と一覧をログに出す(1 起動 1 回)
 LEVEL_CONVERT_OLD_GROUPS = { min = 6, max = 10 }
 LEVEL_CONVERT_OLD_MAX_METER = 10
 -- キー = "グループ/曲フォルダ"(小文字)

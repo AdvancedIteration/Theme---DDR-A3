@@ -35,7 +35,6 @@ function OptionSetPref()
 		local old = ReadPrefFromFile("ConstantOption")
 		v = (old == "On") and "GRANDPRIX" or "A3"
 		WritePrefToFile("OptionSet", v)
-		Trace("[OptionSet] 初期化しました: " .. v .. " (旧 ConstantOption=" .. tostring(old) .. ")")
 	end
 	for _, name in ipairs(OPTION_SET_VALUES) do
 		if v == name then return v end
@@ -1242,7 +1241,6 @@ function OptionRowShortcut(key, pnShortArg)
 		action, pnShort = string.match(tostring(key), "^(%a+):(P[12])$")
 	end
 	if not action then
-		Trace("[Shortcut] OptionRowShortcut: bad key " .. tostring(key))
 		action, pnShort = "StyleToggle", "P1"
 	end
 	local pn = (pnShort == "P2") and PLAYER_2 or PLAYER_1
@@ -1413,7 +1411,6 @@ function GaugeRestoreProfileSession()
 				and (level ~= GAUGE_FLOATING_SEL or IsFloatingFlareEnabled()) then
 				GAUGE_FLARE_SEL[pn] = level
 				GAMESTATE:ApplyPreferredModifiers(pn, "bar,failimmediate")
-				Trace("[Gauge] ログイン初回フレア復元 " .. tostring(pn) .. " level=" .. level)
 			end
 		end
 	end
@@ -1434,7 +1431,6 @@ function GaugeEnforceCourseNoFlare()
 		if type(level) == "number" then
 			GAUGE_FLARE_SEL[pn] = nil
 			GAMESTATE:ApplyPreferredModifiers(pn, "bar,failimmediate")
-			Trace("[Gauge] コースなのでフレアを NORMAL に落とします(決定時) pn=" .. tostring(pn) .. " level=" .. tostring(level))
 		end
 	end
 	GaugeSyncFlareMode()
@@ -1607,7 +1603,6 @@ function OptionRowGauge()
 			-- プロファイルのフレア設定も書き換えない(単曲用の設定を壊さないため。段位と同じ)。
 			local courseNoFlare = GAMESTATE:IsCourseMode()
 			if courseNoFlare and flareIndex then
-				Trace("[Gauge] コースなのでフレアは NORMAL に落とします pn=" .. tostring(pn))
 				flareIndex = nil
 			end
 
@@ -1622,9 +1617,6 @@ function OptionRowGauge()
 			end
 			GAUGE_FLARE_SEL[pn] = flareIndex
 			GaugeSyncFlareMode()
-			Trace("[Gauge] export pn=" .. tostring(pn) .. " set=" .. tostring(OptionSetPref())
-				.. " choices=" .. tostring(#choices) .. " selected=" .. tostring(rawChoice)
-				.. " flare=" .. tostring(flareIndex) .. " course=" .. tostring(courseNoFlare))
 
 			-- ASSIST : アシスト 3 行(タイミング別カット / フリーズアロー / 同時踏み)を当て直す。
 			-- **ゲージ行は LineNames の最後**(OptionNumber() の "Risky")= エクスポート順の最後なので、
@@ -1641,7 +1633,6 @@ function OptionRowGauge()
 			if flareIndex then
 				assist = FLARE_FORCED_ASSIST_MODS
 				if assist == nil then
-					Trace("[Assist] FLARE_FORCED_ASSIST_MODS が未定義です。強制を当てられません")
 				end
 			else
 				assist = AssistModsFromFocus(pn)
@@ -1747,8 +1738,6 @@ function SetProfileDisplayName(name)
 		pf:SetDisplayName(name)
 		PROFILEMAN:SaveLocalProfile(id)
 	end)
-	Trace("[GameSetting] プロファイル名を変更しました id=" .. tostring(id)
-		.. " name=" .. tostring(name) .. " ok=" .. tostring(ok))
 	return ok
 end
 
@@ -1790,7 +1779,6 @@ function OptionRowCardLoginDefaultSide()
 			local side = list[1] and "P1" or "P2"
 			if ReadPrefFromFile("CardLoginDefaultSide") == side then return end
 			local ok = WritePrefToFile("CardLoginDefaultSide", side)
-			Trace("[CardSide] SYSTEM saved side=" .. side .. " ok=" .. tostring(ok))
 		end,
 	}
 	setmetatable(t, t)
@@ -1817,7 +1805,6 @@ function OptionRowProfileLoginSide()
 			if data.LoginSide == side then return end
 			data.LoginSide = side -- nil=SYSTEMに従う。未設定をP1/P2で埋めない。
 			local ok = SaveGameSettingProfileData(data)
-			Trace("[CardSide] PROFILE saved id=" .. tostring(id) .. " side=" .. tostring(side or "SYSTEM") .. " ok=" .. tostring(ok))
 		end,
 	}
 	setmetatable(t, t)
@@ -1860,7 +1847,6 @@ function SetProfileWeightKg(kg)
 		PROFILEMAN:SaveLocalProfile(id)
 	end)
 	-- IMPORTANT: ログにも値を書かない(設定したかどうかだけ)
-	Trace("[GameSetting] 体重を" .. (lb > 0 and "設定" or "未設定に") .. "しました id=" .. tostring(id) .. " ok=" .. tostring(ok))
 	return ok
 end
 
@@ -2021,55 +2007,22 @@ function OptionRowGuideLinesPlay()
 	return t
 end
 
--- 使用キャラクター(ALL のときだけプレイ前のオプション画面に出る)。
--- IMPORTANT: 行名は **"Characters"** にすること。
--- ScreenPlayerOptions underlay/options.lua は値の文字を [OptionItemNames] から引くが、
--- キャラクターは 141 体あって対訳を用意できない。options.lua には
--- **行名 "Characters" を除外して GetAllCharacterNames() から描く専用の分岐**が
--- 元々あるので、その名前に乗る(NoteSkins / DanceStage / ConstantMs と同じ扱い)。
--- metrics の [ScreenOptionsMaster] CharactersExplanation=false も既存。
---
--- 保存は他の ALL 行と同じで**プレイ中のプロファイル優先**。
--- 読み出しは CharacterReadPref(pn)(プロファイル → 共通設定)。
+-- DanceStages のキャラクターと衣装は同じ保存値を共有する。
 function OptionRowCharacterPlay()
-	local names = (type(GetAllCharacterNames) == "function") and GetAllCharacterNames() or { "Random" }
-	if #names == 0 then names = { "Random" } end
-	local t = {
-		Name = "Characters",
-		LayoutType = "ShowOneInRow",
-		SelectType = "SelectOne",
-		OneChoiceForAllPlayers = false,
-		ExportOnChange = true,
-		Choices = names,
-		LoadSelections = function(self, list, pn)
-			local v = PlayProfileGet(pn, "Character")
-			local isGuest, gv = GuestGet(pn, "Character")
-			if isGuest then v = gv end
-			local idx
-			if type(v) == "string" then
-				for i, n in ipairs(names) do if n == v then idx = i break end end
-			end
-			if idx == nil then
-				local up = GetUserPref("SelectCharacter" .. pn)
-				for i, n in ipairs(names) do if n == up then idx = i break end end
-			end
-			list[idx or 1] = true
-		end,
-		SaveSelections = function(self, list, pn)
-			for i = 1, #names do
-				if list[i] then
-					if DanceStageNoneFocused(SCREENMAN:GetTopScreen(),pn) then return end
-					if GuestSet(pn, "Character", names[i]) then return end
-					if not PlayProfileSet(pn, "Character", names[i]) then
-						WritePrefToFile("SelectCharacter" .. pn, names[i])
-					end
-					return
-				end
-			end
-		end,
-	}
-	setmetatable(t, t)
-	return t
+	return DDRCharacterOutfits.Rows(false, function(pn)
+		local guest, value = GuestGet(pn, "Character")
+		if guest then return value end
+		return PlayProfileGet(pn, "Character") or GetUserPref("SelectCharacter" .. pn)
+	end, function(pn, value)
+		if GuestSet(pn, "Character", value) then return end
+		if not PlayProfileSet(pn, "Character", value) then
+			WritePrefToFile("SelectCharacter" .. pn, value)
+		end
+	end)
+end
+
+function OptionRowOutfitPlay()
+	return DDRCharacterOutfits.play.outfit
 end
 
 function OptionRowArrowObjectProfile()
@@ -2216,44 +2169,23 @@ function OptionRowFlareRecord()
 	return t
 end
 
--- 使用キャラクター(プロファイル別)。
--- 選択肢は SYSTEM SETTING の SelectCharacter() と同じ GetAllCharacterNames()
--- (先頭が "Random"、以降はキャラクターのフォルダ名)。
--- 保存先は Option.Character。プレイ中の読み出しは CharacterReadPref(pn) で、
--- **プロファイル値が共通設定より優先**される(スクリーンフィルターと同じ)。
--- 141 体あるので Area / BPL と同じく 1 つずつ出す(ShowOneInRow)。
+-- 切替直後の画面再作成まで、前のプロファイルの選択を次の人に書き込まない。
 function OptionRowCharacterProfile()
-	local names = (type(GetAllCharacterNames) == "function") and GetAllCharacterNames() or { "Random" }
-	if #names == 0 then names = { "Random" } end
-	local t = {
-		Name = "CharacterProfile",
-		LayoutType = "ShowOneInRow",
-		SelectType = "SelectOne",
-		OneChoiceForAllPlayers = true,
-		ExportOnChange = true,
-		Choices = names,
-		LoadSelections = function(self, list, pn)
-			local pData = LoadGameSettingProfileData()
-			local cur = pData and pData.Option and pData.Option.Character
-			local idx = 1
-			for i, n in ipairs(names) do
-				if n == cur then idx = i break end
-			end
-			list[idx] = true
-		end,
-		SaveSelections = function(self, list, pn)
-			local sel = names[1]
-			for i = 1, #list do
-				if list[i] and names[i] then sel = names[i] break end
-			end
-			local pData = LoadGameSettingProfileData()
-			if not pData.Option then pData.Option = {} end
-			pData.Option.Character = sel
-			SaveGameSettingProfileData(pData)
-		end,
-	}
-	setmetatable(t, t)
-	return t
+	local id = GetGameSettingProfileID()
+	return DDRCharacterOutfits.Rows(true, function()
+		local d = LoadGameSettingProfileData()
+		return d and d.Option and d.Option.Character
+	end, function(_, value)
+		if not id or id ~= GetGameSettingProfileID() then return end
+		local d = LoadGameSettingProfileData()
+		d.Option = d.Option or {}
+		d.Option.Character = value
+		SaveGameSettingProfileData(d)
+	end)
+end
+
+function OptionRowOutfitProfile()
+	return DDRCharacterOutfits.profile.outfit
 end
 
 -- ---- ライバル(PLAYER SETTING の Rival1〜3)--------------------------
@@ -2334,7 +2266,6 @@ function SetGameSettingRival(n, value)
 	if not pData.Option then pData.Option = {} end
 	pData.Option["Rival" .. tostring(n)] = value or ""
 	SaveGameSettingProfileData(pData)
-	Trace("[GameSetting] Rival" .. tostring(n) .. " -> " .. tostring(value))
 	return true
 end
 
@@ -2379,7 +2310,6 @@ function ResetGameSettingStar()
 	if type(d) ~= "table" then return false end
 	d.Star = 0
 	SaveGameSettingProfileData(d)
-	Trace("[GameSetting] スター獲得数をリセットしました")
 	return true
 end
 
@@ -2389,7 +2319,6 @@ local function ResetDanField(field, label)
 	if type(d) ~= "table" then return false end
 	d[field] = 0
 	SaveGameSettingProfileData(d)
-	Trace("[GameSetting] " .. label .. " の段位をリセットしました")
 	return true
 end
 
@@ -2414,8 +2343,6 @@ function ResetGameSettingFlareClears()
 	end
 	-- 選曲画面のバッジが握っているキャッシュも捨てる
 	FlareClearCache = {}
-	Trace("[GameSetting] フレアクリア記録をリセットしました id=" .. tostring(id)
-		.. " write=" .. tostring(ok))
 	return true
 end
 
@@ -2440,6 +2367,13 @@ function ResetGameSettingLeague()
 	d.LeagueSeasonStart = nil   -- 次の加点で「今日」から張り直す
 	d.LeagueBase        = nil   -- 基準値も捨てる(再校正)
 	d.LeagueNewMeters   = nil
+	d.LeagueSeasonPeriod = nil
+	d.LeagueSongAdvance60 = nil
+	d.LeagueSongKeep60 = nil
+	d.LeagueStrongCount = nil
+	d.LeagueStrongMin60 = nil
+	d.LeagueBronzeKeep60 = nil
+	d.LeagueSilverKeep60 = nil
 	-- まだ見せていない結果発表があれば捨てる
 	d.LeagueResultPending = 0
 	-- IMPORTANT: バッジ(League)は **0(所属なし)にする**。
@@ -2452,7 +2386,6 @@ function ResetGameSettingLeague()
 	-- 演出 pref(マシン共通)も所属なしに合わせる。自動モードのときだけ。
 	-- 手動固定はユーザーが選んだ見た目なので触らない(SyncLeaguePref の中で判定している)。
 	if type(SyncLeaguePref) == "function" then pcall(SyncLeaguePref, 0) end
-	Trace("[GameSetting] GOLDEN LEAGUE のポイントとクラスをリセットしました")
 	return true
 end
 
@@ -2518,14 +2451,12 @@ function GetAllBPLNames()
 		return names
 	end
 	folder = folder .. "Graphics/BPL/"
-	Trace("[GetAllBPLNames] folder=" .. tostring(folder))
 	local ok2, files = pcall(function() return FILEMAN:GetDirListing(folder, false, false) end)
 	if not ok2 then
 		Trace("[GetAllBPLNames] GetDirListing error: " .. tostring(files))
 		return names
 	end
 	if files then
-		Trace("[GetAllBPLNames] files found=" .. tostring(#files))
 		table.sort(files)
 		for _, f in ipairs(files) do
 			if string.match(string.lower(f), "%.png$") then
@@ -2533,7 +2464,6 @@ function GetAllBPLNames()
 			end
 		end
 	else
-		Trace("[GetAllBPLNames] files is nil")
 	end
 	return names
 end
@@ -2616,7 +2546,6 @@ function SetGameSettingArea(key)
 	if type(pData) ~= "table" then return false end
 	pData.Area = key or ""
 	SaveGameSettingProfileData(pData)
-	Trace("[GameSetting] 所属エリアを設定しました: " .. tostring(key))
 	return true
 end
 

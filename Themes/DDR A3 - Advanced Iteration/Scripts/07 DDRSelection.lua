@@ -13,7 +13,7 @@
 
 -- ---- 調整値 ------------------------------------------------------
 DDRSELECTION_ENABLE = true                                  -- false で判定ごと止める(常に nil)
-DDRSELECTION_TRACE  = true                                  -- [DDRSelection] のログ
+DDRSELECTION_TRACE  = false                                  -- [DDRSelection] のログ
 local LIST_PATH = "/Other/SongManager PreferredSongs.txt"   -- テーマ相対。THEME:GetCurrentThemeDirectory() を前置する
 
 -- フォルダ名(PreferredSongs.txt の --- 行)→ スキン名。無いフォルダ(20th Anniversary / Celebration)は DDR A のまま(nil)
@@ -984,7 +984,6 @@ function DDRSelectionSnapshotPreferred(pn)
 	end)
 	if ok and type(str) == "string" then
 		DDRSELECTION_PREF_SNAPSHOT[pn] = str
-		Trace(string.format("[DDRSelection] オプションの控え pn=%s %s", tostring(pn), str))
 	end
 end
 
@@ -1014,7 +1013,6 @@ function DDRSelectionRestorePreferred(pn)
 	local mods = LOCK_RESET
 	if #keep > 0 then mods = mods .. ", " .. table.concat(keep, ", ") end
 	local ok = pcall(function() GAMESTATE:ApplyPreferredModifiers(pn, mods) end)
-	Trace(string.format("[DDRSelection] 固定した項目を控えへ戻しました pn=%s ok=%s %s", tostring(pn), tostring(ok), mods))
 	return ok
 end
 
@@ -1047,7 +1045,6 @@ function DDRSelectionPlaySpeedStep(pn, delta)
 		ps:GetPlayerOptions("ModsLevel_Preferred"):XMod(sp)
 	end)
 	DDRSelectionApplyForcedOptions(pn, true)
-	Trace(string.format("[DDRSelection] プレー中の HS pn=%s -> %gx(Preferred ok=%s)", tostring(pn), sp, tostring(ok)))
 	return true
 end
 
@@ -1079,7 +1076,6 @@ function DDRSelectionApplyForcedOptions(pn, quiet)
 		end)
 	end)
 	if not quiet then
-		Trace(string.format("[DDRSelection] オプション制限 pn=%s ok=%s", tostring(pn), tostring(ok)))
 	end
 	return ok
 end

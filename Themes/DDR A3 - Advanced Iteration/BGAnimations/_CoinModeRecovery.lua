@@ -30,12 +30,10 @@ return Def.Actor {
             return true
         end
         layer:AddInputCallback(callback)
-        Trace("[CoinModeRecovery] F10 handler installed")
     end,
     OpenServiceCommand=function()
         local screen = CanOpen()
         if screen and screen == requested then
-            Trace("[CoinModeRecovery] F10 from " .. screen:GetName())
             SCREENMAN:SetNewScreen("ScreenOptionsService")
         end
         requested = nil

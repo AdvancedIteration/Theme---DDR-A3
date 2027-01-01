@@ -11,7 +11,7 @@ end
 local USE_ENGINE = version:match("^0%.5") ~= nil and PREVIEW_05_MODE == "engine"
 local MODE = USE_ENGINE and "engine-PlayMusicPart-trial-v2"
     or (version:match("^0%.5") and "actor-stream-patched-05-v2" or "actor-stream-shared-v1")
-local TRACE = true
+local TRACE = false
 local DEFAULT_LENGTH = 15
 local HOST = "ScreenSelectLevel"
 local ALLOWED = { ScreenSelectLevel = true, ScreenSortList = true,

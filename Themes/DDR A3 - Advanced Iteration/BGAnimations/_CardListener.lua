@@ -59,7 +59,6 @@ return Def.ActorFrame {
 			CARD_BUSY = false
 			if not ok then
 				if type(CardClearPending) == "function" then CardClearPending("言語選択への遷移失敗") else CARD_PENDING = nil end
-				Trace("[Card] 言語選択へ移れませんでした: " .. tostring(err))
 				MESSAGEMAN:Broadcast("ScreenCover", { op = "open" })
 			else
 				CardTrace("言語選択へ移ります")

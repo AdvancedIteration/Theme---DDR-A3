@@ -27,7 +27,7 @@
 -- === 調整値 =================================================================
 -- ユーザーが実機の体感で追い込む値。本文中に数値を散らさない。
 
-LEAGUE_TRACE = true                 -- [League] タグのログ。落ち着いたら false でよい
+LEAGUE_TRACE = false                 -- [League] タグのログ。落ち着いたら false でよい
 LEAGUE_ENABLE = true                -- false で加点そのものを止める(切り分け用)
 LEAGUE_REQUIRE_PREF = true          -- true で「SYSTEM SETTING の GOLDEN LEAGUE が Off なら加点しない」
                                     -- (段階 2 で false から切り替えた。判定は LeagueEnabled())
@@ -80,6 +80,32 @@ LEAGUE_CALIBRATE_ENABLE = false     -- 基準値(LeagueBase)の自動校正。**
 --   どちらの向きでも追いかけっこになってクラスが動かなくなる(→ docs/golden-league.md)。
 LEAGUE_BASE_DEFAULT = 187500
 
+-- 曲数制のみ。値は常に60曲相当で保存し、期間変更で難易度を変えない。
+LEAGUE_SONG_ADVANCE_DEFAULT = 150000
+LEAGUE_SONG_KEEP_DEFAULT = 120000
+LEAGUE_SONG_ADVANCE_MIN = 100000
+LEAGUE_STRONG_PERIODS = 2
+LEAGUE_STRONG_MARGIN = 0.10
+LEAGUE_LOWER_KEEP_RATIO = 0.60
+LEAGUE_LOWER_KEEP_GAP60 = 1000
+
+local function LeagueRoundBorder(value)
+	return math.ceil((value - 0.0000001) / 1000) * 1000
+end
+
+local function LeaguePeriodByKey(key)
+	for _, period in ipairs(LEAGUE_PERIODS) do
+		if period.key == key then return period end
+	end
+	return nil
+end
+
+local function LeagueHasSeason(data)
+	return type(data) == "table" and (tonumber(data.LeagueSeasonStart) ~= nil
+		or (tonumber(data.LeagueSeasonScore) or 0) > 0
+		or (tonumber(data.LeagueSeasonSongs) or 0) > 0)
+end
+
 -- === 日付 ===================================================================
 -- Year() / MonthOfYear()(**0 始まり**)/ DayOfMonth() はエンジンのグローバル。
 -- _fallback/Scripts/02 Utilities.lua の Date.Today() が同じものを使っている。
@@ -119,10 +145,6 @@ local function TraceToday()
 	local wd = (type(Weekday) == "function") and Weekday() or nil
 	local hh = (type(Hour) == "function") and Hour() or nil
 	local mi = (type(Minute) == "function") and Minute() or nil
-	Trace(string.format(
-		"[League] 日付 Year=%s MonthOfYear=%s(0 始まり) DayOfMonth=%s Weekday=%s 時刻=%s:%s 通算日=%s",
-		tostring(y), tostring(mo), tostring(dm), tostring(wd),
-		tostring(hh), tostring(mi), tostring(LeagueToday())))
 end
 
 -- === 設定(SYSTEM SETTING)===================================================
@@ -193,7 +215,12 @@ function LeagueEnabled()
 end
 
 -- 期間。戻り値は LEAGUE_PERIODS の要素(key / weeks / songs)。
-function LeaguePeriodInfo()
+function LeaguePeriodInfo(data)
+	-- 引数なしはSYSTEM SETTINGの次期設定。今期の判定・表示には必ずdataを渡す。
+	if LeagueHasSeason(data) then
+		local current = LeaguePeriodByKey(data.LeagueSeasonPeriod)
+		if current then return current end
+	end
 	local key = ReadPref(LEAGUE_PREF_PERIOD, LEAGUE_PERIOD_DEFAULT)
 	for _, e in ipairs(LEAGUE_PERIODS) do
 		if e.key == key then return e end
@@ -209,10 +236,72 @@ function LeaguePeriodKey()
 end
 
 function SetLeaguePeriodKey(key)
-	for _, e in ipairs(LEAGUE_PERIODS) do
-		if e.key == key then WritePrefToFile(LEAGUE_PREF_PERIOD, key) return true end
+	if not LeaguePeriodByKey(key) then return false end
+	local oldKey = LeaguePeriodKey()
+	if key == oldKey then return true end
+	-- 旧セーブには今期の期間が無い。共通設定を書き換える前に、休止中の人も
+	-- 含めて現在の期間だけを固定する。精算・点数・ランクの変更は行わない。
+	for index = 0, PROFILEMAN:GetNumLocalProfiles() - 1 do
+		local id = PROFILEMAN:GetLocalProfileIDFromIndex(index)
+		local data = id and LoadDDRProfileDataByProfileID(id)
+		if LeagueHasSeason(data) and not LeaguePeriodByKey(data.LeagueSeasonPeriod) then
+			data.LeagueSeasonPeriod = oldKey
+			if not SaveDDRProfileDataByProfileID(id, data) then
+				Trace("[League] 期間を保存できないため設定変更を中止 id=" .. tostring(id))
+				return false
+			end
+		end
+	end
+	return WritePrefToFile(LEAGUE_PREF_PERIOD, key) ~= false
+end
+
+local function LeagueEnsureSeason(data)
+	if not LeagueHasSeason(data) or not LeaguePeriodByKey(data.LeagueSeasonPeriod) then
+		local key = LeaguePeriodKey()
+		if data.LeagueSeasonPeriod ~= key then
+			data.LeagueSeasonPeriod = key
+			return true
+		end
 	end
 	return false
+end
+
+local function LeagueSongBorders(data)
+	local advance = math.max(LEAGUE_SONG_ADVANCE_MIN,
+		tonumber(data and data.LeagueSongAdvance60) or LEAGUE_SONG_ADVANCE_DEFAULT)
+	local keep = tonumber(data and data.LeagueSongKeep60) or LEAGUE_SONG_KEEP_DEFAULT
+	return advance, math.min(keep, advance - 1000)
+end
+
+local function LeagueUpdateSongBorders(data, rank, newRank, score, period)
+	local advance, keep = LeagueSongBorders(data)
+	local normalized = score * 60 / period.songs
+	-- 各ランクを初めて遊ぶ期間は従来値。終了実績は昇降格しても残し、
+	-- 次にそのランクを遊ぶ期間から使う（初期値による下限は設けない）。
+	if rank == 1 then
+		data.LeagueBronzeKeep60 = LeagueRoundBorder(normalized * LEAGUE_LOWER_KEEP_RATIO)
+	elseif rank == 2 then
+		data.LeagueSilverKeep60 = LeagueRoundBorder(normalized * LEAGUE_LOWER_KEEP_RATIO)
+	end
+	if rank == 2 and newRank == 3 then
+		advance = math.max(LEAGUE_SONG_ADVANCE_MIN, LeagueRoundBorder(normalized * 1.10))
+	elseif rank == 3 and newRank == 2 then
+		advance = math.max(LEAGUE_SONG_ADVANCE_MIN, LeagueRoundBorder(normalized))
+		keep = math.min(keep, LeagueRoundBorder(advance * 0.80))
+	end
+	if rank == 3 and newRank == 3 and normalized + 0.0000001 >= keep * (1 + LEAGUE_STRONG_MARGIN) then
+		data.LeagueStrongCount = (tonumber(data.LeagueStrongCount) or 0) + 1
+		data.LeagueStrongMin60 = math.min(tonumber(data.LeagueStrongMin60) or normalized, normalized)
+		if data.LeagueStrongCount >= LEAGUE_STRONG_PERIODS then
+			-- 超過率の低い方をそのまま上乗せ = 連続期の最低点を次期の維持線にする。
+			keep = LeagueRoundBorder(data.LeagueStrongMin60)
+			if keep >= advance then advance = LeagueRoundBorder(keep / 0.80) end
+			data.LeagueStrongCount, data.LeagueStrongMin60 = nil, nil
+		end
+	else
+		data.LeagueStrongCount, data.LeagueStrongMin60 = nil, nil
+	end
+	data.LeagueSongAdvance60, data.LeagueSongKeep60 = advance, keep
 end
 
 -- === 1 ステージぶんのリーグスコア ===========================================
@@ -323,7 +412,6 @@ function AddLeagueScoreForPlayer(pn)
 
 	if LEAGUE_REQUIRE_PREF == true and not LeagueEnabled() then
 		if LEAGUE_TRACE then
-			Trace("[League] pn=" .. tostring(pn) .. " GOLDEN LEAGUE が Off なので加点しません")
 		end
 		return 0
 	end
@@ -331,7 +419,6 @@ function AddLeagueScoreForPlayer(pn)
 	-- 得点判定時に Autoplay 中だった回は記録しない(SaveFlareClearRecord と同じ入口)。
 	if LEAGUE_EXCLUDE_AUTOPLAY == true and type(WasAutoplayUsed) == "function" and WasAutoplayUsed(pn) then
 		if LEAGUE_TRACE then
-			Trace("[League] pn=" .. tostring(pn) .. " Autoplay を使ったので加点しません")
 		end
 		return 0
 	end
@@ -344,7 +431,6 @@ function AddLeagueScoreForPlayer(pn)
 				tostring(pn), tostring(d.course), tostring(d.failed),
 				d.score, d.ex, tostring(d.dp), d.mult, pts))
 		else
-			Trace("[League] pn=" .. tostring(pn) .. " PlayerStageStats が取れませんでした")
 		end
 	end
 	if pts <= 0 then return 0 end
@@ -352,7 +438,8 @@ function AddLeagueScoreForPlayer(pn)
 	local data = LoadDDRProfileData(pn)
 	if type(data) ~= "table" then return 0 end
 
-    local period=LeaguePeriodInfo()
+    LeagueEnsureSeason(data)
+    local period=LeaguePeriodInfo(data)
     local playedSongs,playedWhy=LeagueSongsPlayed(pn)
     local rawPoints,weight,used=pts,playedSongs,playedSongs
     local priorSongs=math.max(0,math.floor(tonumber(data.LeagueSeasonSongs) or 0))
@@ -360,13 +447,11 @@ function AddLeagueScoreForPlayer(pn)
         if type(DDRStageLeagueUnits)~="function" then return 0 end
         weight,playedWhy=DDRStageLeagueUnits()
         if type(weight)~="number" or weight<1 then
-            Trace("[LeagueLength] no award: "..tostring(playedWhy)); return 0
+ return 0
         end
         local remaining=math.max(0,period.songs-priorSongs)
         used=math.min(weight,remaining)
         pts=math.floor(rawPoints*used/weight)
-        Trace(string.format("[LeagueLength] pn=%s weight=%d used=%d remaining=%d raw=%d applied=%d reason=%s",
-            tostring(pn),weight,used,remaining,rawPoints,pts,tostring(playedWhy)))
         if used==0 then return 0 end
         playedSongs=used
     end
@@ -377,7 +462,6 @@ function AddLeagueScoreForPlayer(pn)
 	data.LeagueSeasonScore = math.floor(before + pts)
 	data.LeagueSeasonSongs = period.songs and math.min(period.songs,priorSongs+playedSongs) or (priorSongs+playedSongs)
 	if LEAGUE_TRACE then
-		Trace(string.format("[League] pn=%s 消費する曲数 %d (%s)", tostring(pn), playedSongs, tostring(playedWhy)))
 	end
 
 	-- 期間の開始日。**未設定のときだけ**書く(初回プレーが期間の起点になる)。
@@ -391,10 +475,6 @@ function AddLeagueScoreForPlayer(pn)
 
 	local saved = SaveDDRProfileData(pn, data)
 	if LEAGUE_TRACE then
-		Trace(string.format(
-			"[League] pn=%s 加算 %d: %d -> %d(今期 %d 曲 / 開始日 %s)保存=%s",
-			tostring(pn), pts, before, data.LeagueSeasonScore,
-			data.LeagueSeasonSongs, tostring(data.LeagueSeasonStart), tostring(saved)))
 	end
 	return pts
 end
@@ -415,10 +495,6 @@ function AddLeagueScoreAllPlayers()
 		end
 		local period = LeaguePeriodInfo()
 		local gl = (type(GoldenLeague) == "function") and GoldenLeague() or nil
-		Trace(string.format("[League] リザルトで加点します stage=%s mode=%s 集計=%s 期間=%s(週=%s 曲=%s) 演出pref=%s",
-			tostring(stage), tostring(LeagueMode()), tostring(LeagueEnabled()),
-			tostring(period.key), tostring(period.weeks), tostring(period.songs),
-			tostring(gl)))
 	end
 	for pn in ivalues(GAMESTATE:GetEnabledPlayers()) do
 		AddLeagueScoreForPlayer(pn)
@@ -456,8 +532,21 @@ end
 function LeagueBorders(rank, data)
 	rank = tonumber(rank) or 0
 	local base = tonumber(data and data.LeagueBase) or LEAGUE_BASE_DEFAULT
-	local weeks = LeaguePeriodInfo().weeks or 2
+	local period = LeaguePeriodInfo(data)
+	local weeks = period.weeks or 2
 	local adv, keep
+	if period.songs then
+		local songAdvance, songKeep = LeagueSongBorders(data)
+		local scale = period.songs / 60
+		adv = ({ [0] = 18750, [1] = 93750, [2] = songAdvance })[rank]
+		keep = ({ [1] = tonumber(data and data.LeagueBronzeKeep60) or 18750,
+			[2] = tonumber(data and data.LeagueSilverKeep60) or 65625, [3] = songKeep })[rank]
+		if (rank == 1 or rank == 2) and adv and keep then
+			-- 前回実績は残し、復帰先の昇格線が低くなっても降格線を逆転させない。
+			keep = math.max(0, math.min(keep, adv - LEAGUE_LOWER_KEEP_GAP60))
+		end
+		return adv and math.floor(adv * scale), keep and math.floor(keep * scale), base, weeks
+	end
 	if LEAGUE_FACTOR_ADVANCE[rank] then adv = math.floor(base * weeks * LEAGUE_FACTOR_ADVANCE[rank]) end
 	if LEAGUE_FACTOR_KEEP[rank] then keep = math.floor(base * weeks * LEAGUE_FACTOR_KEEP[rank]) end
 	return adv, keep, base, weeks
@@ -467,7 +556,7 @@ end
 -- IMPORTANT: 何期間ぶん放置していても**精算は 1 回だけ**。開始日を現在の期間へ寄せる。
 --   3 か月放置して 3 回降格するのは体験が悪い。
 local function SeasonEnded(data)
-	local period = LeaguePeriodInfo()
+	local period = LeaguePeriodInfo(data)
 	local start = tonumber(data.LeagueSeasonStart)
 	if not start then return nil end
 
@@ -494,9 +583,13 @@ function LeagueSettleByProfileID(id)
 
 	local data = LoadDDRProfileDataByProfileID(id)
 	if type(data) ~= "table" then return nil end
+	local initialized = LeagueEnsureSeason(data)
 
 	local newStart = SeasonEnded(data)
-	if not newStart then return nil end
+	if not newStart then
+		if initialized then SaveDDRProfileDataByProfileID(id, data) end
+		return nil
+	end
 
 	local rank = tonumber(data.LeagueRank) or 0
 	local score = tonumber(data.LeagueSeasonScore) or 0
@@ -522,7 +615,7 @@ function LeagueSettleByProfileID(id)
 	-- IMPORTANT: **プロファイルに残す。** 精算した回のログアウト画面でも、
 	--   次のログイン画面でも「まだ出していない結果」を拾えるようにするため。
 	--   表示した側が `LeagueResultConsume(id)` で消す = **1 回しか出ない**。
-	local period = LeaguePeriodInfo()
+	local period = LeaguePeriodInfo(data)
 	local oldStart = tonumber(data.LeagueSeasonStart)
 	local oldEnd
 	if period.songs then
@@ -542,6 +635,18 @@ function LeagueSettleByProfileID(id)
 	data.LeagueResultSeason  = seasonNo
 	data.LeagueResultStart   = oldStart
 	data.LeagueResultEnd     = oldEnd
+	if period.songs then
+		LeagueUpdateSongBorders(data, rank, newRank, score, period)
+	else
+		-- 曲数制の連続実績に日数制の期間を混ぜない。
+		data.LeagueStrongCount, data.LeagueStrongMin60 = nil, nil
+	end
+	local nextPeriod = LeaguePeriodInfo()
+	if nextPeriod.key ~= period.key then newStart = LeagueToday() or newStart end
+	data.LeagueSeasonPeriod = nextPeriod.key
+	if not nextPeriod.songs then
+		data.LeagueStrongCount, data.LeagueStrongMin60 = nil, nil
+	end
 
 	data.LeagueRank = newRank
 	data.LeaguePrevScore = math.floor(score)
@@ -576,11 +681,6 @@ function LeagueSettleByProfileID(id)
 	LEAGUE_RESULT = LEAGUE_RESULT or {}
 	LEAGUE_RESULT[id] = res
 	if LEAGUE_TRACE then
-		Trace(string.format(
-			"[League] 精算 id=%s %s(%d)-> %s(%d) %s  今期=%d 昇格線=%s 維持線=%s 基準=%d x %d週 保存=%s",
-			tostring(id), tostring(LEAGUE_RANK_NAMES[rank]), rank,
-			tostring(LEAGUE_RANK_NAMES[newRank]), newRank, tostring(outcome),
-			res.score, tostring(adv), tostring(keep), base, weeks, tostring(saved)))
 	end
 	return res
 end
@@ -618,8 +718,6 @@ function LeagueLoginForPlayer(pn)
 			LEAGUE_SESSION_BASE[pn] = math.floor(tonumber(d0.LeagueSeasonScore) or 0)
 		end
 		if LEAGUE_TRACE then
-			Trace("[League] ログイン id=" .. tostring(id) .. " mode=" .. tostring(LeagueMode())
-				.. "(手動なので演出とバッジは触りません)")
 		end
 		return res
 	end
@@ -649,12 +747,6 @@ function LeagueLoginForPlayer(pn)
 		--   で落ちる(2026-09-13 実機。VERSUS の 2P で踏んだ)。
 		--   **いったん local に受けると nil になる。**
 		local gl = GoldenLeague()
-		Trace(string.format(
-			"[League] ログイン id=%s クラス=%s(%d) 今期=%d/%s 曲=%s 開始日=%s 維持線=%s 演出pref=%s",
-			tostring(id), tostring(LEAGUE_RANK_NAMES[rank]), rank,
-			tonumber(data.LeagueSeasonScore) or 0, tostring(adv),
-			tostring(data.LeagueSeasonSongs), tostring(data.LeagueSeasonStart),
-			tostring(keep), tostring(gl)))
 	end
 	return res
 end
@@ -689,8 +781,6 @@ function LeagueLoginAllPlayers()
 	end
 	local wrote = SyncLeaguePref(best)
 	if LEAGUE_TRACE then
-		Trace(string.format("[League] ドアのクラス %s -> %s(%s)", table.concat(parts, " "),
-			tostring(LEAGUE_RANK_NAMES[best]), wrote and "書きました" or "手動なので触りません"))
 	end
 end
 
@@ -783,7 +873,7 @@ function LeaguePanelData(id)
 	local rate = 0
 	if target and target > 0 then rate = math.floor(score / target * 100) end
 
-	local period = LeaguePeriodInfo()
+	local period = LeaguePeriodInfo(data)
 	local start = tonumber(data.LeagueSeasonStart)
 	local remainText, endDay, daysLeft, songsLeft
 	if period.songs then
@@ -825,6 +915,7 @@ function LeaguePanelData(id)
 		target = target,
 		adv = adv,
 		keep = keep,
+		graphMax = LeagueGraphMaximum(target, keep, adv, period.songs and period.songs / 60 or (period.weeks or 2)),
 		rate = rate,
 		remainText = remainText or "",
 		periodText = periodText,
@@ -832,56 +923,54 @@ function LeaguePanelData(id)
 	}
 end
 
--- グラフの写像。戻り値は 0(下端)〜1(上端)。
--- IMPORTANT: **3 点写像**(→ docs/golden-league.md「軸の取り方」)。
---   上端 = 昇格ボーダー x 1.3(GOLD は維持線 x 2.0)/ **12% = 昇格ライン** /
---   88% = 降格ライン / 下端 = 0 点。線の位置が常に同じなので絵が落ち着く。
---   GOLD(昇格先なし)は 12% の線を引かない。所属なしは 88% の線を引かない。
-LEAGUE_GRAPH_DEMOTION_AT = 0.88          -- 降格ラインの位置(グラフの**上端**からの割合)
-LEAGUE_GRAPH_ADVANCE_AT  = 0.12          -- 昇格ラインの位置(〃)
-LEAGUE_GRAPH_HEADROOM    = 1.3           -- 上端 = 昇格ボーダー x これ
-LEAGUE_GRAPH_GOLD_TOP    = 2.0           -- GOLD の上端 = 維持線 x これ
+-- 得点比例の共通目盛り。通常は60曲相当で0〜240,000点。
+-- 期間の長さに比例し、ボーダーの上にラベル用の余白が足りないとき目盛りを広げる。
+LEAGUE_GRAPH_MAX60 = 240000
+LEAGUE_GRAPH_STEP60 = 60000
+LEAGUE_GRAPH_HEADROOM = 1.3
+LEAGUE_GRAPH_MIN_GAP = 0.35             -- 近接時に確保するボーダー間隔（グラフ高さの割合）
+LEAGUE_GRAPH_LOWER_MARGIN = 0.05
+LEAGUE_GRAPH_UPPER_MARGIN = 0.10
 
--- adv(昇格ボーダー)と keep(維持線)を渡す。adv を省いたときは target を昇格ボーダーとみなす。
-function LeagueGraphFraction(score, target, keep, adv)
+function LeagueGraphMaximum(target, keep, adv, scale)
+	scale = math.max(tonumber(scale) or 1, 0.000001)
+	local top = LEAGUE_GRAPH_MAX60 * scale
+	local highest = math.max(tonumber(target) or 0, tonumber(keep) or 0, tonumber(adv) or 0)
+	if highest * LEAGUE_GRAPH_HEADROOM > top then
+		local step = LEAGUE_GRAPH_STEP60 * scale
+		top = math.ceil(highest * LEAGUE_GRAPH_HEADROOM / step) * step
+	end
+	return top
+end
+
+-- 通常は比例表示。近接時のみボーダー間を拡大し、各区間内で補間する。
+-- 判定用の点数は変えず、線・赤領域・スコアに同じ表示写像を使う。
+function LeagueGraphFraction(score, target, keep, adv, maximum)
+	local top = tonumber(maximum) or LeagueGraphMaximum(target, keep, adv)
+	if top <= 0 then return 0 end
 	score = tonumber(score) or 0
-	keep  = tonumber(keep)
-	adv   = tonumber(adv)
-	if adv == nil then adv = tonumber(target) end
-	if keep ~= nil and keep <= 0 then keep = nil end
-	if adv ~= nil and adv <= 0 then adv = nil end
-
-	local demF = 1 - LEAGUE_GRAPH_DEMOTION_AT      -- 下端からの割合 = 0.12
-	local advF = 1 - LEAGUE_GRAPH_ADVANCE_AT       -- 〃 = 0.88
-
-	local function seg(v, v0, v1, f0, f1)
-		if v1 <= v0 then return f0 end
-		return f0 + (v - v0) / (v1 - v0) * (f1 - f0)
+	local linear = math.max(0, math.min(1, score / top))
+	keep, adv = tonumber(keep), tonumber(adv)
+	-- GOLD・所属なし・0点の維持線などは通常比例のまま。
+	if not keep or not adv or keep <= 0 or adv <= keep or top <= adv then return linear end
+	local low, high = keep / top, adv / top
+	if high - low >= LEAGUE_GRAPH_MIN_GAP then return linear end
+	local center = (low + high) / 2
+	low, high = center - LEAGUE_GRAPH_MIN_GAP / 2, center + LEAGUE_GRAPH_MIN_GAP / 2
+	if low < LEAGUE_GRAPH_LOWER_MARGIN then
+		high = high + LEAGUE_GRAPH_LOWER_MARGIN - low
+		low = LEAGUE_GRAPH_LOWER_MARGIN
 	end
-
-	if adv and keep then
-		local top = adv * LEAGUE_GRAPH_HEADROOM
-		if score <= 0 then return 0 end
-		if score <= keep then return seg(score, 0, keep, 0, demF) end
-		if score <= adv  then return seg(score, keep, adv, demF, advF) end
-		if score >= top  then return 1 end
-		return seg(score, adv, top, advF, 1)
-	elseif adv then
-		-- 所属なし(降格先が無い)。下端 = 0 点 / 88% = 昇格ボーダー
-		local top = adv * LEAGUE_GRAPH_HEADROOM
-		if score <= 0 then return 0 end
-		if score <= adv then return seg(score, 0, adv, 0, advF) end
-		if score >= top then return 1 end
-		return seg(score, adv, top, advF, 1)
-	elseif keep then
-		-- GOLD(昇格先が無い)。12% = 維持線 / 上端 = 維持線 x 2.0
-		local top = keep * LEAGUE_GRAPH_GOLD_TOP
-		if score <= 0 then return 0 end
-		if score <= keep then return seg(score, 0, keep, 0, demF) end
-		if score >= top then return 1 end
-		return seg(score, keep, top, demF, 1)
+	local upper = 1 - LEAGUE_GRAPH_UPPER_MARGIN
+	if high > upper then
+		low = low - (high - upper)
+		high = upper
 	end
-	return 0
+	if score <= 0 then return 0 end
+	if score <= keep then return low * score / keep end
+	if score <= adv then return low + (score - keep) / (adv - keep) * (high - low) end
+	if score >= top then return 1 end
+	return high + (score - adv) / (top - adv) * (1 - high)
 end
 -- === 結果発表(段階 4c)=====================================================
 
@@ -916,7 +1005,6 @@ function LeagueResultConsume(id)
 	data.LeagueResultPending = 0
 	local ok = SaveDDRProfileDataByProfileID(id, data)
 	if LEAGUE_TRACE then
-		Trace(string.format("[League] 結果発表を消化しました id=%s 保存=%s", tostring(id), tostring(ok)))
 	end
 	return ok
 end
@@ -978,8 +1066,6 @@ function LeagueAdvanceCrossed(pn)
 	if not target or target <= 0 then return nil end
 	if before < target and after >= target then
 		if LEAGUE_TRACE then
-			Trace(string.format("[League] pn=%s アドバンスボーダー突破 %d -> %d (線=%d クラス=%s)",
-				tostring(pn), before, after, target, tostring(LEAGUE_RANK_NAMES[rank])))
 		end
 		return { rank = rank, target = target, before = before, after = after }
 	end

@@ -11,7 +11,7 @@ local function companyActive()
 	local top=SCREENMAN:GetTopScreen()
 	return top and top:GetName()=="ScreenCompany" and not CARD_BUSY
 end
-return Def.ActorFrame {
+local t=Def.ActorFrame {
 	InitCommand=function(s)
 		cancelled=false
 		s:SetUpdateFunction(function(self) if not companyActive() then cancel(self) end end)
@@ -57,10 +57,16 @@ return Def.ActorFrame {
 			s:sleep(10):linear(0.5):diffusealpha(1):sleep(2):linear(0.5):diffusealpha(0)
 		end,
 	};
-	Def.Sprite{
-		InitCommand=function(s) s:Center():diffusealpha(0) end,
-		OnCommand=function(s) s:Load(THEME:GetPathB("ScreenCompany","background/THANK YOU")):FullScreen()
-			s:sleep(12):linear(0.5):diffusealpha(1):sleep(3):linear(0.5):diffusealpha(0)
-		end,
-	};
-};
+	}
+-- One second per licence. The existing system layer owns credits and ONLINE.
+for index=1,18 do
+ local start=13+index-1
+ t[#t+1]=Def.Sprite{
+  Texture=string.format("Licence%02d.png",index),
+  InitCommand=function(s) s:FullScreen():diffusealpha(0) end,
+  OnCommand=function(s)
+   if not cancelled then s:sleep(start):linear(.17):diffusealpha(1):sleep(.66):linear(.17):diffusealpha(0) end
+  end,
+ }
+end
+return t

@@ -11,6 +11,7 @@ function CreateDanceStageMovieSync(song)
 		local path=string.sub(music,1,-4)..ext
 		if FILEMAN:DoesFileExist(path) then movie=path break end
 	end
+	if not movie then movie=A3StageMovieAlias(song) end
 	if not movie then return nil end
 	local movieKey=canonical(movie)
 	local startBeat=0
@@ -68,9 +69,7 @@ function CreateDanceStageMovieSync(song)
 	local armed=not GAMESTATE:IsCourseMode()
 	local controller=Def.ActorFrame{
 		OnCommand=function(s)
-			local count=0
-			for _,g in ipairs(groups) do count=count+#g.sprites;g.texture:rate(0) end
-			Trace("[StageMovieSync] armed sprites="..count.." textures="..#groups.." beat="..startBeat.." movie="..movie)
+			for _,g in ipairs(groups) do g.texture:rate(0) end
 			s:SetUpdateFunction(function(self,dt)
 				if #groups==0 or unsupported then self:SetUpdateFunction(nil);return end
 				if GAMESTATE:GetCurrentSong()~=song then return end
@@ -80,7 +79,6 @@ function CreateDanceStageMovieSync(song)
 					if not armed then return end
 					for _,g in ipairs(groups) do g.owner:SetDecodeMovie(true);g.texture:rate(1) end
 					started=true
-					Trace("[StageMovieSync] start music="..pos:GetMusicSeconds().." beat="..pos:GetSongBeat().." movie="..movie)
 					return
 				end
 				-- Match the verified ITGmania fullscreen movie upload allowance.
@@ -88,7 +86,6 @@ function CreateDanceStageMovieSync(song)
 				if not revealed and revealElapsed>=0.08 then
 					for _,g in ipairs(groups) do for _,sprite in ipairs(g.sprites) do sprite:visible(true) end end
 					revealed=true
-					Trace("[StageMovieSync] reveal music="..pos:GetMusicSeconds().." movie="..movie)
 					self:SetUpdateFunction(nil)
 				end
 			end)

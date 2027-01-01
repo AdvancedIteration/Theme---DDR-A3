@@ -2,7 +2,7 @@
 -- are different quantities. No score, chart, preference or profile is rewritten here.
 local LONG_SECONDS_DEFAULT = 150
 local MARATHON_SECONDS_DEFAULT = 300
-local TRACE_STAGE_POLICY = true
+local TRACE_STAGE_POLICY = false
 local DIFF_ORDER = { Difficulty_Beginner=1, Difficulty_Easy=2, Difficulty_Medium=3,
     Difficulty_Hard=4, Difficulty_Challenge=5, Difficulty_Edit=6 }
 local songInfoCache = {}

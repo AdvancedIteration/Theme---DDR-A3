@@ -156,7 +156,6 @@ local function Rotate(pn, nd, offset)
 		return false
 	end
 
-	Trace("[RandomStep] applied pn="..tostring(pn).." beat="..last.." columns="..n1..","..n2.." offset="..offset.." notes="..n)
 	return true
 end
 

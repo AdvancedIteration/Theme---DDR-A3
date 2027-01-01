@@ -6,7 +6,7 @@
 -- IMPORTANT: 判断は訪問ごと(InitCommand と OnCommand)に行い、ファイル先頭では決めない。
 -- ScreenSelectMusic は PersistScreens で残るため、Init が走らず OnCommand だけ来る訪問があり得る。
 -- 同じパスを二度読まないよう、読み込んだパスをアクターごとに覚える(弱参照)。
-local BG_TRACE = true
+local BG_TRACE = false
 
 local loadedFor = setmetatable({}, { __mode = "k" })
 

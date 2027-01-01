@@ -32,7 +32,7 @@ local COL_BG        = color("#2A2A2A")
 local COL_CURSOR    = color("#E83CC8")
 local COL_ARROW     = color("#FFFFFF")
 local SOUND_ENABLE  = true
-local TRACE         = true
+local TRACE         = false
 
 local function T(msg) if TRACE then Trace("[HoldDial] " .. msg) end end
 local function Txt(key, fb)

@@ -1,92 +1,118 @@
--- プレイ中の Lesson by DJ(HOW TO PLAY)の字幕。
--- 2026-09-30: 画面の読み込みから sleep で数えていたため曲とずれ、重なることもあった(ユーザー報告)。
---   **曲の再生位置(GetMusicSeconds)で出し入れする**ように作り直した。時刻は従来の値(DDR タイミングのとき = 曲の秒)のまま。
---   背景に本家の動画(字幕を消したもの)を出す回(Scripts/07 DanceStages.lua の LessonByDJMovie)は、
---   動画に残してある「D D R !」を Theme からは出さない(各言語共通の表示なので動画のものを使う)。
--- 時刻は下の表だけを触る。{ 画像, 出る秒, 消える秒, y のずらし, 動画のときも出すか }
+-- The caller supplies the time source. Only the A3 message art is theme-specific.
+local mode,language,clock,model=...
+local demo=mode=="demo"
+local base=LessonCaptionRoot()
+local w,h=demo and 1316 or 1280,demo and 720 or 700
+local sx,sy=SCREEN_WIDTH/w,SCREEN_HEIGHT/h
 local SUBS = {
-	{ "IN THIS GAME",        5.8, 11.8 },
-	{ "STEP ON THE ARROWS", 12.0, 16.7 },
-	{ "FEEL THE RHYTHM",    16.8, 19.8 },
-	{ "COM'ON",             20.0, 22.0 },
-	{ "RIGHT!",             22.0, 24.0 },
-	{ "LEFT!",              24.0, 26.0 },
-	{ "UP! UP!",            26.0, 28.0 },
-	{ "DOWN! DOWN!",        28.0, 30.0 },
-	{ "UP! UP! UP!",        30.0, 34.0 },
-	{ "SAY DOWN!",          34.0, 40.0, -10 },
-	{ "OH YEAH! OH YEAH!",  40.5, 44.5 },
-	{ "DON'T RETURN",       44.6, 49.0 },
-	{ "COM'ON",             50.0, 52.0 },   -- Com'on, let me hear you say
-	{ "RIGHT!",             52.0, 54.0 },
-	{ "LEFT!",              54.0, 56.0 },
-	{ "RIGHT! LEFT!",       56.0, 58.0 },
-	{ "LEFT! RIGHT!",       58.0, 60.0 },
-	{ "RIGHT! LEFT! LEFT!", 60.0, 64.0 },
-	{ "LEFT! RIGHT! RIGHT!",64.0, 67.6 },
-	{ "I WANNA",            68.0, 70.0 },
-	{ "RIGHT! RIGHT! LEFT! LEFT! RIGHT! LEFT! RIGHT!", 70.0, 77.8, -10 },
-	{ "JUMP!",              78.0, 79.8 },
-	{ "JUMP!",              80.0, 81.8 },
-	{ "JUMP!",              82.0, 83.8 },
-	{ "LET ME",             84.5, 86.0 },
-	{ "DOWN! DOWN! RIGHT!", 86.0, 86.8 },
-	{ "D D R !",            87.0, 87.8, 0, "ddr" },
-	{ "DOWN! DOWN! RIGHT!", 88.0, 88.8 },
-	{ "D D R !",            89.0, 90.3, 0, "ddr" },
-	{ "LET ME",             92.5, 94.0 },
-	{ "DOWN! DOWN! RIGHT!", 94.0, 94.8 },
-	{ "D D R !",            95.0, 95.8, 0, "ddr" },
-	{ "DOWN! DOWN! RIGHT!", 96.0, 96.8 },
-	{ "D D R !",            97.0, 98.3, 0, "ddr" },
+	{ "IN THIS GAME" },
+	{ "STEP ON THE ARROWS" },
+	{ "FEEL THE RHYTHM" },
+	{ "COM'ON" },
+	{ "RIGHT!" },
+	{ "LEFT!" },
+	{ "UP! UP!" },
+	{ "DOWN! DOWN!" },
+	{ "UP! UP! UP!" },
+	{ "SAY DOWN!", -10 },
+	{ "OH YEAH! OH YEAH!" },
+	{ "DON'T RETURN" },
+	{ "COM'ON" },
+	{ "RIGHT!" },
+	{ "LEFT!" },
+	{ "RIGHT! LEFT!" },
+	{ "LEFT! RIGHT!" },
+	{ "RIGHT! LEFT! LEFT!" },
+	{ "LEFT! RIGHT! RIGHT!" },
+	{ "I WANNA" },
+	{ "RIGHT! RIGHT! LEFT! LEFT! RIGHT! LEFT! RIGHT!", -10 },
+	{ "JUMP!" },
+	{ "JUMP!" },
+	{ "JUMP!" },
+	{ "LET ME" },
+	{ "DOWN! DOWN! RIGHT!" },
+	{ "D D R !" },
+	{ "DOWN! DOWN! RIGHT!" },
+	{ "D D R !" },
+	{ "LET ME" },
+	{ "DOWN! DOWN! RIGHT!" },
+	{ "D D R !" },
+	{ "DOWN! DOWN! RIGHT!" },
+	{ "D D R !" },
 }
-local SUB_OFFSET = 0.0   -- 全体を前後にずらす(+ で遅く)
 
--- 描く層(2026-09-30): リバースのときは字幕が矢印・ステップゾーンの前に来て邪魔になる(ユーザー報告)ので、
--- underlay(動画より上・矢印より下)から読む。overlay から "over"、underlay から "under" を渡して呼ばれる。
-local LAYER = ... or "over"
-local function AnyReverse()
-	for _, pn in ipairs(GAMESTATE:GetHumanPlayers()) do
-		if IsReverse(pn) then return true end
+local english=language=="en_"
+local cues=dofile(base.."Timings.lua")(mode,language,model,SUBS)
+
+local t=Def.ActorFrame{}
+-- The song supplies the backing track. Attract mode starts both tracks together.
+if not demo and LessonNeedsVoice(GAMESTATE:GetCurrentSong(),false) then
+	local voice = LessonVoiceFile(language)
+	t[#t+1]=Def.ActorFrame{
+		Def.Sound{Name="Voice", File=base..voice},
+		OnCommand=function(s)
+			s:SetUpdateFunction(function(self)
+				local sec=clock()
+				if sec < 0 then return end
+				self:SetUpdateFunction(nil)
+				local sound=self:GetChild("Voice")
+				sound:get():SetParam("StartSecond",sec)
+				sound:play()
+				Trace("[LessonAudio] "..voice.." start="..sec)
+			end)
+		end,
+		OffCommand=function(s) s:SetUpdateFunction(nil) s:GetChild("Voice"):stop() end,
+	}
+end
+local names={}
+for i,cue in ipairs(cues) do
+	if not demo or cue[2]<40 then
+		local key=cue[1]
+		if not names[key] then
+			names[key]="Caption"..i
+			t[#t+1]=LoadActor(key..".png")..{
+				Name=names[key],
+				InitCommand=function(s) s:visible(false) end,
+			}
+		end
 	end
-	return false
 end
-local wantLayer = "over"
-pcall(function() if AnyReverse() then wantLayer = "under" end end)
-if LAYER ~= wantLayer then return Def.Actor{} end
--- 日本語で動画を出す回は、動画に日本語字幕が入っているのでテーマの字幕を出さない
-if type(LessonByDJJapanese) == "function" and LessonByDJJapanese()
-	and type(LessonByDJMovie) == "function" and LessonByDJMovie() ~= nil then
-	return Def.Actor{}
+local headers=demo and {{"HOW",0,5.65}} or {{"HOW",0,4.1},{"GO",4.24,5.7}}
+for _,v in ipairs(headers) do
+	t[#t+1]=Def.Sprite{
+		Name=v[1],Texture=THEME:GetPathG("","_shared/message/"..v[1]),
+		InitCommand=function(s) s:Center():visible(false) end,
+	}
 end
-
-local withMovie = (type(LessonByDJMovie) == "function") and LessonByDJMovie() ~= nil
-
-local t = Def.ActorFrame{
-	InitCommand=function(s)
-		s:x(_screen.cx):y(SCREEN_BOTTOM-117):zoom(0.667)
-		local shown = {}
-		s:SetUpdateFunction(function(self)
-			local sec = -9999
-			pcall(function() sec = GAMESTATE:GetSongPosition():GetMusicSeconds() end)
-			sec = sec - SUB_OFFSET
-			for i, e in ipairs(SUBS) do
-				local on = sec >= e[2] and sec < e[3]
-				if shown[i] ~= on then
-					shown[i] = on
-					local c = self:GetChild("Sub" .. i)
-					if c then c:visible(on) end
+local last
+t.InitCommand=function(s)
+	s:SetUpdateFunction(function(self)
+		local sec=clock()
+		local current
+		for _,cue in ipairs(cues) do
+			if sec>=cue[2] and sec<cue[3] and names[cue[1]] then current=cue break end
+		end
+		if last~=current then
+			if last then self:GetChild(names[last[1]]):visible(false) end
+			if current then
+				local img=self:GetChild(names[current[1]]):visible(true)
+				if english then
+					local z=demo and .59 or .667
+					img:zoom(z):xy(SCREEN_CENTER_X,SCREEN_BOTTOM-117+z*(current[4] or 0))
+				else
+					-- Keep the source alignment until the glow would reach the song frame.
+					local height=sy*current[7]
+					local bottom=SCREEN_BOTTOM-(demo and 72 or 60)
+					img:xy(sx*current[4],math.min(sy*current[5],bottom-height/2)):setsize(sx*current[6],height)
 				end
 			end
-		end)
-	end,
-}
-for i, e in ipairs(SUBS) do
-	if not (withMovie and e[5] == "ddr") then
-		t[#t+1] = LoadActor(e[1] .. ".png")..{
-			Name = "Sub" .. i,
-			InitCommand=function(s) s:y(e[4] or 0):visible(false) end,
-		}
-	end
+			last=current
+		end
+		for _,v in ipairs(headers) do
+			local a=math.min(1,(sec-v[2])/.14,(v[3]-sec)/.13)
+			local title=self:GetChild(v[1]):visible(a>0)
+			if a>0 then title:diffusealpha(a):zoom(.667*(1+.3*(1-a))) end
+		end
+	end)
 end
 return t

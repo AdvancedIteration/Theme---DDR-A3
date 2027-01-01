@@ -151,8 +151,6 @@ Branch = {
 	Profile = function()
 		-- LOGIN also provides guest selection and first-time registration.
 		-- A fresh portable install has zero profiles; it must still enter LOGIN.
-		Trace("[LoginRoute] profiles=" .. tostring(PROFILEMAN:GetNumLocalProfiles())
-			.. " pending=" .. tostring(CARD_PENDING ~= nil) .. " -> ScreenSelectProfile")
 		return "ScreenSelectProfile"
 	end,
 	ServiceOptions = function()
@@ -393,7 +391,7 @@ Branch = {
 	
 	-- CAUTION の次。ゲスト / 初プレイの保存プロファイルを共通のプレイ可能な HOW TO PLAY へ。
 	-- プロファイルの対象条件は従来どおり、マスタープレイヤーの総プレイ曲数が 0 のとき。
-	-- 旧動画画面 ScreenTutorial は使わない。SINGLE 以外や曲が無い場合は選曲へ進む。
+	-- SINGLE 以外や曲が無い場合は選曲へ進む。
 	-- TUTORIAL_ENABLE はプロファイル側、GUEST_HOWTOPLAY_ENABLE は全員ゲスト側の設定。
 	HowToPlay = function()
 		-- ゲストだけなら HOW TO PLAY(Lesson by DJ)を遊ばせる(→ Scripts/07 GuestHowToPlay.lua)

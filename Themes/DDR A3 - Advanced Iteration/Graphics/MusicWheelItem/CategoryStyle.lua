@@ -17,6 +17,7 @@ local M = {
 	HIGH_ZOOM     = 1.62,  -- カーソル時の光りものの倍率
 	HIGH_Y        = -8,
 	TEXT_ZOOM     = 1.5,
+	TEXT_ZOOM_JP  = 1.8,
 	TEXT_MAXWIDTH = 240,
 	FONT          = "MusicWheelItem GroupNames",
 
@@ -51,9 +52,16 @@ function M.Texture(name)
 end
 
 -- Latin capitals share the Korean cap height and baseline in Korean categories.
+function M.DisplayTextZoom()
+	return type(Language) == "function" and Language() == "jp_" and M.TEXT_ZOOM_JP or M.TEXT_ZOOM
+end
+
 function M.DisplayFont()
+	if type(Language) == "function" and Language() == "jp_" then
+		return "Japanese/_dfheiseigothic-w9 category bold 20px"
+	end
 	if type(Language) == "function" and Language() == "kor_" then
-		return "_lcyl korean mixed 20px"
+		return "Korean/_ddrkorean mixed 20px"
 	end
 	return M.FONT
 end

@@ -170,7 +170,7 @@ local t = Def.ActorFrame {
 
 if useWaiting then
     t[#t+1] = Def.BitmapText {
-        Font = Language() == "kor_" and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
+        Font = Language() == "kor_" and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
         InitCommand = function(s)
             local l = Language()
             -- Anchor beneath the cabinet image, with the same gap in either color.

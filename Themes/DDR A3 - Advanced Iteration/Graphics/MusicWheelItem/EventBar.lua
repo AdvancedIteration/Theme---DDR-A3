@@ -17,7 +17,12 @@ function M.Apply(s,p,kind)
  local name=event and (kind=='halo' and 'event_halo' or Model()..'event_'..kind) or (kind=='halo' and 'flash_bar' or Model()..kind)
  if event and kind=='normal' then name=Model()..'event' end
  local path=THEME:GetPathG('', 'MusicWheelItem/'..name..'.png')
- if s.eventBarPath~=path then s:Load(path);s.eventBarPath=path end
+ -- Both folder definitions already start with the ordinary texture.
+ -- Reloading the identical path leaks a reference on SM5 and ITGmania.
+ if s.eventBarPath~=path then
+  if event or s.eventBarPath then s:Load(path) end
+  s.eventBarPath=path
+ end
  if event or kind~='flash' then s:zoom(0.91) else s:zoomx(0.915):zoomy(0.76) end
  return event
 end

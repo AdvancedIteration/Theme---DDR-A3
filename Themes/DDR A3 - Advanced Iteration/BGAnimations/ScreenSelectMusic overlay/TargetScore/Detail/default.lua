@@ -1,5 +1,11 @@
 local pn = ...
-local myScoreSet;
+local myScoreSet
+local function LoadGrade(s, tier)
+    if s.loadedTier ~= tier then
+        s:Load(THEME:GetPathG("Grade/Grade", tier))
+        s.loadedTier = tier
+    end
+end
 local offsetx = -404
 
 local function GetDDRA3TierString(score, is_failed)
@@ -24,7 +30,17 @@ local function GetDDRA3TierString(score, is_failed)
 	end
 end
 
-function TopRecord(pn)
+local sortedScores
+local function ReadScores(profile, item, chart)
+    if not sortedScores then
+        local list=profile:GetHighScoreList(item,chart)
+        sortedScores=list and list:GetHighScores() or {}
+        if #sortedScores>1 then table.sort(sortedScores,function(a,b) return a:GetScore()>b:GetScore() end) end
+    end
+    return sortedScores
+end
+local function TopRecord(pn)
+    sortedScores=nil
 	local SongOrCourse, StepsOrTrail;
 	local myScoreSet = {
 		["HasScore"] = 0,
@@ -64,13 +80,10 @@ function TopRecord(pn)
 		end;
 
 		if profile then
-			scorelist = profile:GetHighScoreList(SongOrCourse, StepsOrTrail);
+			scorelist = ReadScores(profile,SongOrCourse,StepsOrTrail)
 			if scorelist then
-				local scores = scorelist:GetHighScores();
-				if scores and #scores > 0 then
-					if #scores > 1 then
-						table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end)
-					end
+				local scores = scorelist
+				if #scores > 0 then
 					if scores[1] and scores[1]:GetScore() > 0 then
 						myScoreSet["SongOrCourse"] = 1;
 						myScoreSet["HasScore"] = 1;
@@ -80,9 +93,9 @@ function TopRecord(pn)
 						myScoreSet["topW3"] = scores[1]:GetTapNoteScore("TapNoteScore_W3");
 						myScoreSet["topW4"] = scores[1]:GetTapNoteScore("TapNoteScore_W4");
 						myScoreSet["topW5"] = scores[1]:GetTapNoteScore("TapNoteScore_W5");
-						myScoreSet["topMiss"] = scores[1]:GetTapNoteScore("TapNoteScore_W5") + scores[1]:GetTapNoteScore("TapNoteScore_Miss");
+						myScoreSet["topMiss"] = myScoreSet.topW5 + scores[1]:GetTapNoteScore("TapNoteScore_Miss");
 						myScoreSet["topOK"] = scores[1]:GetHoldNoteScore("HoldNoteScore_Held");
-						myScoreSet["topEXScore"] = scores[1]:GetTapNoteScore("TapNoteScore_W1") * 3 + scores[1]:GetTapNoteScore("TapNoteScore_W2") * 2 + scores[1]:GetTapNoteScore("TapNoteScore_W3") + scores[1]:GetHoldNoteScore("HoldNoteScore_Held") * 3;
+						myScoreSet["topEXScore"] = myScoreSet.topW1*3 + myScoreSet.topW2*2 + myScoreSet.topW3 + myScoreSet.topOK*3;
 						myScoreSet["topMAXCombo"] = scores[1]:GetMaxCombo();
 						myScoreSet["topDate"] = scores[1]:GetDate();
 					else
@@ -119,6 +132,8 @@ local function RequestFinalChart(self, finish)
 end
 
 return Def.ActorFrame{
+	-- Refresh once before the numeric children handle this Set.
+	SetCommand=function(s) myScoreSet=TopRecord(pn) s:playcommand("RenderRecord") end,
 	CurrentSongChangedMessageCommand=function(s) RequestFinalChart(s,false) end,
 	["CurrentSteps" .. ToEnumShortString(pn) .. "ChangedMessageCommand"]=function(s) RequestFinalChart(s,true) end,
     LevelSortFocusChangedMessageCommand=function(s)
@@ -130,8 +145,8 @@ return Def.ActorFrame{
 	Def.Sprite{
 		Texture="grade",
 		InitCommand=function(s) s:zoom(0.5) end,
-		SetCommand=function(s)
-			myScoreSet = TopRecord(pn);
+		RenderRecordCommand=function(s)
+			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
 					s:diffusealpha(1);
@@ -147,14 +162,14 @@ return Def.ActorFrame{
 		Texture=Model().."frame",
 		InitCommand=function(s) s:zoom(0.32):x(3):y(-64) end,
 		-- 2026-09-10: 記録の有無に関わらずフレームは常に出す(数値だけ隠す。ユーザー指定)
-		SetCommand=function(s)
+		RenderRecordCommand=function(s)
 			s:diffusealpha(1);
 		end,
 	},
 	LoadActor(THEME:GetPathG("Player","Spin FullCombo"))..{
 		Name="FCRing",
 		InitCommand=function(s) s:zoom(0.8):xy(104,-46) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			local SongOrCourse, StepsOrTrail;
 			if GAMESTATE:IsCourseMode() then
 				SongOrCourse = GAMESTATE:GetCurrentCourse();
@@ -173,11 +188,10 @@ return Def.ActorFrame{
 				end;
 	
 				if profile then
-					scorelist = profile:GetHighScoreList(SongOrCourse,StepsOrTrail);
+					scorelist = ReadScores(profile,SongOrCourse,StepsOrTrail)
 					if scorelist then
-						local scores = scorelist:GetHighScores();
-						if scores and #scores > 0 then
-							if #scores > 1 then table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end) end
+						local scores = scorelist
+						if #scores > 0 then
 							local temp = #scores;
 							local topscore = 0;
 							if scores[1] then
@@ -263,7 +277,7 @@ return Def.ActorFrame{
 	Def.Sprite{
 		Name="Grades",
 		InitCommand=function(s) s:zoom(0.35):xy(66,-58) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			local SongOrCourse, StepsOrTrail;
 			if GAMESTATE:IsCourseMode() then
 				SongOrCourse = GAMESTATE:GetCurrentCourse();
@@ -282,17 +296,16 @@ return Def.ActorFrame{
 				end;
 	
 				if profile then
-					scorelist = profile:GetHighScoreList(SongOrCourse,StepsOrTrail);
+					scorelist = ReadScores(profile,SongOrCourse,StepsOrTrail)
 					if scorelist then
-						local scores = scorelist:GetHighScores();
-						if scores and #scores > 0 then
-							if #scores > 1 then table.sort(scores, function(a, b) return a:GetScore() > b:GetScore() end) end
+						local scores = scorelist
+						if #scores > 0 then
 							local temp = #scores;
 							if scores[1] and scores[1]:GetScore() > 1 then
 								for i=1,temp do 
 									local current_score = scores[i]:GetScore();
 									if scores[1]:GetScore() == 1000000 and scores[1]:GetGrade() == "Grade_Tier17" then
-										self:Load(THEME:GetPathG("Grade/Grade","Tier01"));
+										LoadGrade(self,"Tier01");
 										self:diffusealpha(1);
 										break;
 									else
@@ -300,7 +313,7 @@ return Def.ActorFrame{
 										local calculated_tier = GetDDRA3TierString(current_score, is_failed)
 
 										if not is_failed or i == temp then
-											self:Load(THEME:GetPathG("Grade/Grade", calculated_tier));
+											LoadGrade(self,calculated_tier);
 											self:diffusealpha(1);
 											break;
 										end;
@@ -327,10 +340,10 @@ return Def.ActorFrame{
 		Name="Date",
 		Font="_helvetica-condensed-light 24px",
 		InitCommand=function(s) s:zoom(0.48):xy(35,-78):halign(1):strokecolor(Color.Outline) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			local temp = myScoreSet["topDate"];
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -348,14 +361,14 @@ return Def.ActorFrame{
 		Name="Score",
 		File = THEME:GetPathF("_itc avant garde pro","20px"),
 		InitCommand=function(s) s:zoom(1.12):maxwidth(240):xy(33,-60):halign(1) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersCourseData");
 			else
 				self:Load("RollingNumbersSongData");
 			end
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -374,10 +387,10 @@ return Def.ActorFrame{
 	Def.BitmapText{
 		Font="_itc avant garde pro md 16px",
 		InitCommand=function(s) s:xy(-25,-42):zoom(0.8):halign(1) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			self:diffuse(color("1,1,0,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			self:settext("EX SCORE:");
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -393,7 +406,7 @@ return Def.ActorFrame{
 	Def.RollingNumbers{
 		File = THEME:GetPathF("_itc avant garde pro bk","20px");
 		InitCommand=function(s) s:xy(33,-42):zoom(0.92):halign(1):maxwidth(130) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersEXScoreSong");
 			else
@@ -401,7 +414,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,0,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -421,7 +434,7 @@ return Def.ActorFrame{
 		Name="W1",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,-14):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -429,7 +442,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -449,7 +462,7 @@ return Def.ActorFrame{
 		Name="W2",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,7):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -457,7 +470,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -477,7 +490,7 @@ return Def.ActorFrame{
 		Name="W3",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,27):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -485,7 +498,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -505,7 +518,7 @@ return Def.ActorFrame{
 		Name="W4",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,47):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -513,7 +526,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -533,7 +546,7 @@ return Def.ActorFrame{
 		Name="OK",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,67):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -541,7 +554,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then
@@ -561,7 +574,7 @@ return Def.ActorFrame{
 		Name="Miss",
 		File = THEME:GetPathF("_itc avant garde pro","20px");
 		InitCommand=function(s) s:xy(94,88):halign(1):zoom(0.92) end,
-		SetCommand=function(self)
+		RenderRecordCommand=function(self)
 			if GAMESTATE:IsCourseMode() then
 				self:Load("RollingNumbersJudgment");
 			else
@@ -569,7 +582,7 @@ return Def.ActorFrame{
 			end
 			self:diffuse(color("1,1,1,1"));
 			self:strokecolor(color("0.1,0.1,0.3,1"));
-			myScoreSet = TopRecord(pn);
+			
 			
 			if (myScoreSet["SongOrCourse"]==1) then
 				if (myScoreSet["HasScore"]==1) then

@@ -48,7 +48,7 @@ return Def.ActorFrame {
 		CurrentSongChangedMessageCommand=cmd(playcommand,"Refresh");
 		RefreshCommand=function(s)
 		local song = GAMESTATE:GetCurrentSong()
-			s:settext(GetSongName(song))
+			s:settext(song and GetSongName(song) or "")
 		end;
 	};
 	LoadFont("_arial black 28px") .. {
@@ -57,7 +57,7 @@ return Def.ActorFrame {
 		CurrentSongChangedMessageCommand=cmd(playcommand,"Refresh");
 		RefreshCommand=function(s)
 		local song = GAMESTATE:GetCurrentSong()
-			s:settext(GetArtistName(song))
+			s:settext(song and GetArtistName(song) or "")
 		end;
 	};
 	Def.Quad{

@@ -127,6 +127,7 @@ function DanceStageCurSong()
 	return nil
 end
 
+local auditedBackground
 function HasVideo()
 	local song = DanceStageCurSong()
 	if not song then return false end
@@ -139,10 +140,18 @@ function HasVideo()
 		end
 	end
 	if Z > 0 then
+		-- A broken X3 movie must not be retried by the fallback stage's monitors.
+		local row = A3StagePresentation(song)
+		if row and row.kind=="movie" and row.stage=="(X2) MOVIE BLACK" then
+			return auditedBackground(song,row)~="stage"
+		end
 		return true
-	else
-		return false
 	end
+	-- MOVIE WHITE uses the global VideoTexture when its own exact lookup
+	-- misses. Supply the audited alias before the loader builds its screens.
+	local alias = A3StageMovieAlias(song)
+	if alias then VideoTexture = alias return true end
+	return false
 end
 
 function PotentialModSong()
@@ -340,6 +349,10 @@ end
 -- （2026-09-15 に CutIns=On で UI 全消失。B-9 の書き換えでこの定義が消えていた）。
 function WhichRead(pn)
 	local c = SpecialChar()
+	-- The single Lesson deck can now show a selected dancer. The underlay
+	-- owns this per-screen selection and clears it on exit.
+	local lesson = DDRCharacterMotions and DDRCharacterMotions.LessonCast
+	if lesson and c and IsLessonByDJ() and not GuestHowToPlayArmed() then return lesson.name end
 	if c then return c end
 	c = ResolveCharacterName(pn)
 	if c == "Random" then c = GetUserPref("CharaRandom" .. pn) end
@@ -496,45 +509,129 @@ function CharacterSync()
 	return t;
 end
 
+-- The missing preference is the arcade policy. Standard keeps the previous movie priority.
+local STAGE_MODE_PREF = "DanceStageMode"
+local STAGE_MODES = {"STANDARD", "A3", "EXTENDED"}
+local savedStageMode
+local function requestedStageMode()
+    local value = GetUserPref(STAGE_MODE_PREF) or savedStageMode
+    if value=="STANDARD" or value=="EXTENDED" then return value end
+    return "A3"
+end
+
+-- Keep the user's choice when the optional pack is absent. Only playback
+-- falls back to A3, retaining assigned stages and the original SongDance.
+local function hasSongExpansion()
+    local root = "/Characters/DanceRepo/SongExpansion/"
+    return FILEMAN:DoesFileExist(root.."Init.lua")
+       and FILEMAN:DoesFileExist(root.."Config.lua")
+       and FILEMAN:DoesFileExist(root.."Match.lua")
+       and FILEMAN:DoesFileExist(root.."Catalog.lua")
+end
+
+function A3DanceStageMode()
+    local mode = requestedStageMode()
+    if mode=="EXTENDED" and not hasSongExpansion() then return "A3" end
+    return mode
+end
+
+function OptionRowDanceStageMode()
+    return {
+        Name=STAGE_MODE_PREF, Choices=STAGE_MODES,
+        LayoutType="ShowAllInRow", SelectType="SelectOne",
+        OneChoiceForAllPlayers=true, ExportOnChange=false,
+        LoadSelections=function(self,list)
+            local current=requestedStageMode()
+            for i,key in ipairs(STAGE_MODES) do list[i]=(key==current) end
+        end,
+        SaveSelections=function(self,list)
+            for i,key in ipairs(STAGE_MODES) do
+                if list[i] then
+                    if WritePrefToFile(STAGE_MODE_PREF,key) then savedStageMode=key end
+                    return
+                end
+            end
+        end,
+    }
+end
+
+-- Keep the existing DiscoStars.cfg values for older installs and the Manager.
+local STAR_VALUES = {"Normal", "A few", "None"}
+-- A newly written .cfg may not appear in OutFox's directory listing until restart.
+local savedStarValue
+
+local function StarDensityIndex()
+    local value = GetUserPref("DiscoStars") or savedStarValue
+    if value then
+        value = value:match("^%s*(.-)%s*$"):lower()
+        for index, name in ipairs(STAR_VALUES) do
+            if value == name:lower() then return index end
+        end
+    end
+    return 1
+end
+
+function A3DiscoStarDensity()
+    return STAR_VALUES[StarDensityIndex()]
+end
+
+-- Both visible densities use the same two-part mesh on the verified OutFox build.
+-- Keep the stock mesh when running another engine or an older stage pack.
+function A3DiscoStarMesh(stage)
+    local mesh = "Star.txt"
+    if type(ProductFamily) == "function" and ProductFamily() == "OutFox"
+        and type(ProductVersion) == "function" and ProductVersion() == "0.5-git-71b3e5ec00"
+        and FILEMAN:DoesFileExist("/DanceStages/" .. stage .. "/Stars/StarTwo05.txt") then
+        mesh = "StarTwo05.txt"
+    end
+    if Trace then Trace("[A3AI Stars] " .. stage .. " mesh=" .. mesh) end
+    return mesh
+end
+
 function DiscoStars()
-	local t = {
-		Name = "DiscoStars";
-		LayoutType = "ShowAllInRow";
-		SelectType = "SelectOne";
-		OneChoiceForAllPlayers = true;
-		ExportOnChange = false;
-		Choices = {"Normal", "A few", "None"};
-		LoadSelections = 
-		function(self, list, pn)
-			if ReadPrefFromFile("DiscoStars") ~= nil then
-				if GetUserPref("DiscoStars")=='Normal' then
-					list[1] = true
-				elseif GetUserPref("DiscoStars")=='A few' then
-					list[2] = true
-				elseif GetUserPref("DiscoStars")=='None' then
-					list[3] = true
-				else
-					list[1] = true
-				end
-			else
-				WritePrefToFile("DiscoStars",'Normal');
-				list[1] = true;
-			end;
-		end;
-		SaveSelections = function(self, list, pn)
-			if list[1] then
-				WritePrefToFile("DiscoStars",'Normal');
-			elseif list[2] then
-				WritePrefToFile("DiscoStars",'A few');
-			elseif list[3] then
-				WritePrefToFile("DiscoStars",'None');
-			else
-				WritePrefToFile("DiscoStars",'Normal');
-			end;
-		end;
-	};
-	setmetatable( t, t );
-	return t;
+    return {
+        Name = "DiscoStars",
+        LayoutType = "ShowAllInRow",
+        SelectType = "SelectOne",
+        OneChoiceForAllPlayers = true,
+        ExportOnChange = false,
+        Choices = {"NORMAL", "LIGHT", "NONE"},
+        LoadSelections = function(self, list, pn)
+            list[StarDensityIndex()] = true
+        end,
+        SaveSelections = function(self, list, pn)
+            for index, value in ipairs(STAR_VALUES) do
+                if list[index] then
+                    if WritePrefToFile("DiscoStars", value) then savedStarValue = value end
+                    return
+                end
+            end
+        end,
+    }
+end
+
+local savedMonitor
+function A3CaptureLight()
+    local mode = GetUserPref("CaptureMonitor") or savedMonitor
+    return mode and mode:upper():match("^%s*LIGHT%s*$") ~= nil or false
+end
+
+function OptionRowCaptureMonitor()
+    return {
+        Name = "CaptureMonitor",
+        LayoutType = "ShowAllInRow",
+        SelectType = "SelectOne",
+        OneChoiceForAllPlayers = true,
+        ExportOnChange = false,
+        Choices = {"NORMAL", "LIGHT"},
+        LoadSelections = function(self, list)
+            list[A3CaptureLight() and 2 or 1] = true
+        end,
+        SaveSelections = function(self, list)
+            local mode = list[2] and "LIGHT" or "NORMAL"
+            if WritePrefToFile("CaptureMonitor", mode) then savedMonitor = mode end
+        end,
+    }
 end
 
 function RMStage()
@@ -748,15 +845,156 @@ function IsVideoStageName(name)
 	return false
 end
 
+-- Resolve both render paths (3D plan and fullscreen layer) from the same
+-- decision. In particular the two X3 MOVIE BLACK entries are fullscreen
+-- starting with DDR A, but retain their original loader without a movie.
+local function movieHeaderOK(path)
+    if not RageFileUtil or not RageFileUtil.CreateRageFile then return true end
+    local f = RageFileUtil.CreateRageFile()
+    local ok, valid = pcall(function()
+        if not f.ReadBytes or not f.Seek then return true end
+        if not f:Open(path,1) then return false end
+        if f.GetFileSize and f:GetFileSize()<64 then return false end
+        -- ReadBytes can truncate at NUL. Older .avi files include raw MPEG.
+        local function tag(pos,n)
+            f:Seek(pos)
+            return f:ReadBytes(n)
+        end
+        local head = tag(0,4)
+        if head=="RIFF" then return tag(8,4)=="AVI " end
+        if tag(4,4)=="ftyp" then return true end
+        local mpeg = tag(2,2)
+        if mpeg=="\001\179" or mpeg=="\001\186" then return true end
+        if head=="\026\069\223\163" or head=="\048\038\178\117" then return true end
+        if head and head:sub(1,3)=="FLV" then return true end
+        if tag(4,4)=="moov" or tag(4,4)=="mdat" then return true end
+        return (tag(0,1)=="G" and tag(188,1)=="G") or (tag(4,1)=="G" and tag(196,1)=="G")
+    end)
+    f:destroy()
+    return ok and valid
+end
+
+local function simpleMovie(changes, row)
+    if not changes then return true end
+    if #changes.fg>0 then return false end
+    local ref, still
+    for _,entry in ipairs(changes.bg) do
+        local name=entry.file:lower()
+        if name~="-nosongbg-" then
+            if entry.layer~="BGCHANGES" then return false end
+            if row.title=="makeitbetter" and name=="make it better-bg.png" and entry.beat==179.5 and not still then
+                still=true
+            elseif not ref and AUTO_BGA_EXT[name:match("%.([^%.]+)$")] then
+                ref=entry
+            else
+                return false
+            end
+        end
+    end
+    -- This one chart ends its 3.2-beat video cue with a static image.
+    if still and not (ref and ref.file:lower()=="make it better.avi" and ref.beat==3.2) then return false end
+    return true,ref
+end
+
+auditedBackground = function(song,row)
+    row=row or A3StagePresentation(song)
+    if not row then return end
+    local simple,ref=simpleMovie(SongSimfileChanges(song),row)
+    if not simple then return end -- e.g. script, multilayer BGA, or timed montage
+    if row.kind=="stage" then return "stage" end
+    local dir=song:GetSongDir()
+    local expected=row.file:lower():gsub("%.[^.]+$","")
+    local function matches(file)
+        local name,ext=file:lower():match("^([^/\\]+)%.([^%.]+)$")
+        return name and AUTO_BGA_EXT[ext] and (name==expected or
+            (expected=="stars(re-tuned by hal) - ddr edition -" and name=="stars (re-tuned by hal) - ddr edition -"))
+    end
+    if ref and not matches(ref.file) then return end
+    local movie=ref and ref.file or row.file
+    if not FILEMAN:DoesFileExist(dir..movie) then
+        movie=nil
+        for _,file in ipairs(FILEMAN:GetDirListing(dir,false,false) or {}) do
+            if matches(file) then
+                if movie then return "stage" end -- ambiguous conversion
+                movie=file
+            end
+        end
+    end
+    if not movie or not movieHeaderOK(dir..movie) then return "stage" end
+    return "movie",movie,ref and ref.beat or row.beat
+end
+
 -- IMPORTANT(2026-09-26): 以前は DSLoader() を 7 回呼んでいた(RANDOM のときは呼ぶたびに違うステージ)。1 回にした。
 function VideoStage()
-	return IsVideoStageName(DSLoader())
+	if not IsVideoStageName(DSLoader()) then return false end
+	return auditedBackground(DanceStageCurSong())~="movie"
 end
 
 -- 曲 song のときの DanceStage の計画(2026-09-26。コースで曲ごとにステージを読み直すため)。
 --   stage = DanceStage 名 / video = 中に動画を貼るステージか / build = ステージを組むか
 --   (DanceStages/default.lua の条件「(動画ステージ かつ BGCHANGES あり) または BGCHANGES なし」と同じ)
 -- song を渡すと、そのあいだだけ DanceStageCurSong() がその曲を返す(DanceStageSong の対応表もその曲で引かれる)。
+-- Only confirmed full-screen titles override a normal stage assignment.
+-- Leave DANCING RAYS in place if the song movie is not installed.
+local function fullScreenOverride(song, changes)
+    if song:GetDisplayFullTitle() ~= "Here It Goes Again" or
+       tostring(song:GetDisplayArtist()):lower() ~= "ok go" then return end
+    if not changes or #changes.fg ~= 0 then return end
+    local ref
+    for _, entry in ipairs(changes.bg) do
+        if entry.file:lower() ~= "-nosongbg-" then
+            if ref or entry.layer ~= "BGCHANGES" then return end
+            ref = entry
+        end
+    end
+    if not ref then return SongFolderVideo(song), 0 end
+    local stem, ext = ref.file:match("^([^/\\]+)%.([^%.]+)$")
+    if not stem or not AUTO_BGA_EXT[ext:lower()] then return end
+    local dir = song:GetSongDir()
+    if FILEMAN:DoesFileExist(dir..ref.file) then return ref.file, ref.beat end
+    -- A converted chart movie can retain the same stem with a new extension.
+    -- Resolve it only when there is exactly one matching file in this song.
+    local match
+    for _, file in ipairs(FILEMAN:GetDirListing(dir, false, false) or {}) do
+        local base, suffix = file:match("^([^/\\]+)%.([^%.]+)$")
+        if base and base:lower() == stem:lower() and AUTO_BGA_EXT[suffix:lower()] then
+            if match then return end
+            match = file
+        end
+    end
+    return match, ref.beat
+end
+
+-- Do not let an automatic, full-screen song movie replace an assigned 3D stage.
+-- Keep scripted backgrounds, selection movies and screens built into the stage.
+function A3PreferAssignedStage(song,stage)
+    if not song or A3DanceStageMode()=="STANDARD" or GetUserPref("OptionRowGameplayBackground")~="DanceStages" then return false end
+    if type(DanceStageAssignment)~="function" or (type(IsLessonByDJ)=="function" and IsLessonByDJ()) then return false end
+    local selected=tostring(GetUserPref("SelectDanceStage") or "DEFAULT"):upper()
+    if selected~="DEFAULT" and selected~="" and not GAMESTATE:IsDemonstration() then return false end
+    local fixed=DanceStageAssignment(song)
+    if not fixed or (stage and fixed~=stage) or IsVideoStageName(fixed) then return false end
+    local dir="/DanceStages/"..fixed.."/"
+    if not FILEMAN:DoesFileExist(dir.."LoaderA.lua") or not FILEMAN:DoesFileExist(dir.."Cameras.lua") then return false end
+    local route=auditedBackground(song)
+    if route then return route=="stage" end
+    local changes=SongSimfileChanges(song)
+    if fullScreenOverride(song, changes) then return false end
+    if changes then
+        if #changes.fg>0 then return false end
+        local movie=false
+        for _,entry in ipairs(changes.bg) do
+            if entry.file:lower()~="-nosongbg-" then
+                local ext=entry.file:match("%.([^%.]+)$")
+                if not ext or not AUTO_BGA_EXT[ext:lower()] then return false end
+                movie=true
+            end
+        end
+        if movie then return true end
+    end
+    return SongFolderVideo(song)~=nil
+end
+
 function DanceStagePlanFor(song)
 	local saved = DANCESTAGE_SONG_OVERRIDE
 	if song then DANCESTAGE_SONG_OVERRIDE = song end
@@ -768,6 +1006,12 @@ function DanceStagePlanFor(song)
 	end
 	local video = IsVideoStageName(stage)
 	if stage=="NONE" then return {stage=stage,video=false,build=false,disabled=true} end
+	if auditedBackground(song)=="movie" then
+		return {stage=stage,video=false,build=false,fullScreen=true}
+	end
+	if not video and A3PreferAssignedStage(song,stage) then
+        return {stage=stage,video=false,build=true,preferStage=true}
+    end
 	local hasBG = false
 	if song then pcall(function() hasBG = song:HasBGChanges() and true or false end) end
 	local build = (video and hasBG) or (not hasBG)
@@ -913,20 +1157,23 @@ function CourseSongDecide(song)
 	local idx = -1
 	pcall(function() idx = GAMESTATE:GetCourseSongIndex() end)
 	local key = dir .. "#" .. tostring(idx) .. "#" .. tostring(GetUserPref("OptionRowGameplayBackground")) .. "#" .. tostring(GetUserPref("SelectDanceStage"))
+	key = key .. "#" .. A3DanceStageMode()
 	if COURSE_DECIDE.key == key and COURSE_DECIDE.res then return COURSE_DECIDE.res end
 	local res = { plan = nil, takeover = nil, songBackgrounds = true }
 	if GetUserPref("OptionRowGameplayBackground") == 'DanceStages' and type(DanceStagePlanFor) == "function" then
 		local okP, plan = pcall(DanceStagePlanFor, song)
 		if okP and type(plan) == "table" then res.plan = plan end
 	end
-	local video = res.plan and res.plan.video
+	local video = res.plan and (res.plan.video or res.plan.preferStage)
 	if SONG_BGA_TAKEOVER and SONG_BGA_COURSE and not video then
-		if TAKEOVER_CACHE[dir] == nil then
+		local cacheKey = dir.."#"..tostring(GetUserPref("OptionRowGameplayBackground"))
+			.."#"..tostring(GetUserPref("SelectDanceStage")).."#"..A3DanceStageMode()
+		if TAKEOVER_CACHE[cacheKey] == nil then
 			local okT, t = pcall(SongBGATakeoverInner, song, dir)
 			if not okT then Trace("[SongBGA] コースの判定に失敗 " .. tostring(t)) t = nil end
-			TAKEOVER_CACHE[dir] = t or false
+			TAKEOVER_CACHE[cacheKey] = t or false
 		end
-		res.takeover = TAKEOVER_CACHE[dir] or nil
+		res.takeover = TAKEOVER_CACHE[cacheKey] or nil
 	end
 	res.songBackgrounds = (not video) and (res.takeover == nil)
 	COURSE_DECIDE.key, COURSE_DECIDE.res = key, res
@@ -939,15 +1186,18 @@ function SongBGATakeoverInner(song, dir)
 	local file, beat = nil, nil
 	-- 譜面ファイルに BGCHANGES / FGCHANGES が書いてあれば、そちらで決める
 	local sc = SongSimfileChanges(song)
-	if sc and (#sc.bg > 0 or #sc.fg > 0) then
+	local route, preferred, start = auditedBackground(song)
+	if route=="stage" and A3PreferAssignedStage(song) then return nil end
+	if not route then preferred, start = fullScreenOverride(song, sc) end
+	if preferred then
+		file, beat = preferred, start
+	elseif sc and (#sc.bg > 0 or #sc.fg > 0) then
 		if #sc.fg > 0 or #sc.bg ~= 1 then
-			Trace("[SongBGA] 譜面に BGCHANGES / FGCHANGES が複数(または前景)あるのでエンジンに任せます " .. dir)
 			return nil
 		end
 		local e = sc.bg[1]
 		local ext = string.lower(string.match(e.file, "%.([^%.]+)$") or "")
 		if not AUTO_BGA_EXT[ext] then
-			Trace("[SongBGA] BGCHANGES が動画ではない(" .. e.file .. ")のでエンジンに任せます " .. dir)
 			return nil
 		end
 		file, beat = e.file, e.beat
@@ -1082,31 +1332,4 @@ function VideoDurationSeconds(path)
 	f:destroy()
 	if not ok then Trace("[SongBGA] 長さの解析で例外 " .. tostring(err)) return nil end
 	return result
-end
-
--- プレイ中の Lesson by DJ(HOW TO PLAY)の背景動画(2026-09-30 ユーザー指定「プレイ可能で背景に動画」)。
--- 素材は 検証/LbDJ.mp4(本家のプレイ画面を撮ったもの。無音・字幕入り)を 1024x576 / 30fps の mpeg4 avi にしたもの。
--- 動画の頭 = 曲の頭(動画の HERE WE GO と曲の声の "Here we go" が 4.5 秒でそろう)。
--- 使うとき: ScreenGameplay background が黒 + この動画を全画面で出し(DDR SELECTION の背景動画と同じ経路)、
--- underlay が曲自身の背景を切り、overlay はテーマの字幕(Lesson by DJ)を出さない。
--- 調整: LBDJ_MOVIE_ENABLE = false で従来どおり(DanceStage + テーマの字幕)
-LBDJ_MOVIE_ENABLE = true
--- 言語選択(Language())が日本語か。曲フォルダの lua も同じ判定で日本語の声を鳴らす
-function LessonByDJJapanese()
-	local ok, l = pcall(Language)
-	return ok and l == "jp_"
-end
-
-function LessonByDJMovie()
-	if not LBDJ_MOVIE_ENABLE then return nil end
-	local song = GAMESTATE:GetCurrentSong()
-	if not song or GAMESTATE:IsCourseMode() then return nil end
-	local ok, title = pcall(function() return song:GetDisplayFullTitle() end)
-	if not ok or title ~= "Lesson by DJ" then return nil end
-	-- 言語選択が日本語なら、日本語字幕の残った元の動画(音声も日本語。テーマの字幕は出さない)
-	local file = "LbDJ.avi"
-	if LessonByDJJapanese() then file = "LbDJ jp.avi" end
-	local path = THEME:GetCurrentThemeDirectory() .. "BGAnimations/ScreenGameplay background/HowToPlay/" .. file
-	if not FILEMAN:DoesFileExist(path) then return nil end
-	return path
 end

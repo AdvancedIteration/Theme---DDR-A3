@@ -42,7 +42,7 @@ local ProfileInfoCache = {}
 -- AllowStartToSkip=falseで本体の一括スキップを抑止し、プレイヤー別に進行する。
 -- ============================================================
 local LOGOUT_FLOW       = true
-local LOGOUT_TRACE      = true
+local LOGOUT_TRACE      = false
 local CONNECT_XY        = { 0, 12 }      -- ログイン画面と同じ(フレームのローカル)
 local INFO_FADE_SEC     = 0.3
 local INFO_OUT_SEC      = 0.1            -- ④ で情報を消す速さ
@@ -413,7 +413,7 @@ function LoadPlayerStuff(Player)
         local tx = END_TEXTS[EndLang()]
         local function EndText(text, y, zoom)
             return Def.BitmapText {
-                Font = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
+                Font = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
                 Text = text,
                 InitCommand = function(s)
                     s:y(y):zoom(zoom):maxwidth(END_MAXW / zoom):diffuse(color("#FFFFFF"))
@@ -462,7 +462,7 @@ function LoadPlayerStuff(Player)
         }
         for i, line in ipairs(gtx) do
             guest[#guest + 1] = Def.BitmapText {
-                Font = (type(Language) == "function" and Language() == "kor_") and "_lcyl korean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
+                Font = (type(Language) == "function" and Language() == "kor_") and "Korean/_ddrkorean mixed 20px" or "_helveticaneuelt w1g 75 bd 24px",
                 Text = line,
                 InitCommand = function(s)
                     s:halign(0):xy(GUEST_TEXT_X, GUEST_TEXT_Y[i]):zoom(GUEST_TEXT_ZOOM)

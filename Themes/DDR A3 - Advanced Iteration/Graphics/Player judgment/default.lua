@@ -1,5 +1,13 @@
 local c;
 local player = Var "Player";
+-- BeginStage rebuilds transient options after StageInformation/decorations.
+-- Player loads its judgment actor before creating the native NoteField: apply
+-- the 1st-5th lock here so the field caches CLASSIC/FLAT, not the saved skin.
+-- Preferred and the profile remain untouched.
+if player and type(DDRSelectionApplyForcedOptions) == "function"
+	and DDRSelectionApplyForcedOptions(player, true) then
+	local ps = GAMESTATE:GetPlayerState(player)
+end
 local bShowProtiming = false;
 
 -- DDR SELECTION の版スキン(→ docs/ddr-selection.md「段階 2b」)。判定シートを版のものに差し替える。
@@ -52,7 +60,6 @@ do
 		if p ~= "" then
 			JUDGE_SHEET    = "DDRSelection/" .. skin .. "/Judgment"
 			JUDGE_BASEZOOM = (JUDGE_BASEZOOM_FIXED[skin] or (636 / JUDGE_SHEET_WIDTH[skin])) * (JUDGE_EXTRA_SCALE[skin] or 1)
-			Trace("[DDRSelection] 判定シート skin=" .. skin .. " basezoom=" .. tostring(JUDGE_BASEZOOM))
 		end
 		if BIAS_SKIN[skin] then
 			local b = ""

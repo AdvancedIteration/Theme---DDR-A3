@@ -48,9 +48,6 @@ return {
 			if type(DDRScorePolicyBegin) == "function" then DDRScorePolicyBegin(pn) end
 			local mineNotes = 0
 			local function rvMaxRawScore(rv)
-				Trace(string.format("[ScoreAudit] radar pn=%s taps=%.0f holds=%.0f rolls=%.0f mines=%.0f",
-					tostring(pn), rv:GetValue('RadarCategory_TapsAndHolds'), rv:GetValue('RadarCategory_Holds'),
-					rv:GetValue('RadarCategory_Rolls'), rv:GetValue('RadarCategory_Mines')))
 				mineNotes = mineNotes + rv:GetValue('RadarCategory_Mines')
 				return 5 * (rv:GetValue('RadarCategory_TapsAndHolds')
 				+ rv:GetValue('RadarCategory_Holds')
@@ -87,8 +84,6 @@ return {
 
 			local varTable = {Score=0, MaxScore=0}
 			local cur_maxRawScore = 0
-			local audit = { avoid = 0, hit = 0, traced = 0 }
-			local auditMax, auditRaw = maxRawScore, 0
 			local radarSourceReady = false
 			local rawScore = 0
 			local minusScore = 0
@@ -97,9 +92,6 @@ return {
 				local params, data = yield(varTable)
 				if params.Finalize then
 					if type(DDRScorePolicyFinish) == "function" then DDRScorePolicyFinish(pn) end
-					if type(ShockMineCompatAudit) == "function" then ShockMineCompatAudit(pn) end
-					Trace(string.format("[ScoreAudit] final pn=%s shockMode=%s mines=%d effMax=%.0f effRaw=%.0f minus=%d avoidEvents=%d hitEvents=%d score=%d strayAvoided=%d",
-						tostring(pn), tostring(shockMode), mineNotes, auditMax, auditRaw, minusScore, audit.avoid, audit.hit, varTable.Score, type(ShockStrayAvoided) == "function" and ShockStrayAvoided(pn) or -1))
 					return varTable
 				end
 
@@ -123,11 +115,8 @@ return {
 							return 5 * (taps + holds + rolls + mines), mines
 						end)
 						if ok and type(freshMax) == "number" and type(freshMines) == "number" then
-							local previousMax = maxRawScore
 							maxRawScore, mineNotes = math.max(freshMax, 1), freshMines
 							radarSourceReady = true
-							Trace(string.format("[ScoreAudit] ready-radar pn=%s initialMax=%.0f currentMax=%.0f mines=%.0f",
-								tostring(pn), previousMax, maxRawScore, mineNotes))
 						end
 					end
 				end
@@ -141,21 +130,6 @@ return {
 				varTable.MaxScore = math.floor(cur_maxRawScore * 100000 / math.max(maxRawScore - 5 * effectCorrection, 1)) * 10
 				local tns = params.TNS
 				if type(DDRScorePolicyJudgment) == "function" then DDRScorePolicyJudgment(pn, tns, params.HNS) end
-				if tns == "AvoidMine" or tns == "HitMine" then
-					local field = tns == "AvoidMine" and "avoid" or "hit"
-					audit[field] = audit[field] + 1
-					if audit.traced < 12 then
-						audit.traced = audit.traced + 1
-						local fields = {}
-						for k, v in pairs(params.Original or {}) do
-							if type(v) ~= "table" and type(v) ~= "userdata" then
-								fields[#fields+1] = tostring(k) .. "=" .. tostring(v)
-							end
-						end
-						table.sort(fields)
-						Trace("[ScoreAudit] mine pn=" .. tostring(pn) .. " " .. table.concat(fields, " "))
-					end
-				end
 
 				if ScoreStopped(pn, params.PSS) then
 					-- None
@@ -226,7 +200,6 @@ return {
 				effMax = effMax - 5 * effectCorrection
 				effMax = math.max(effMax, 1)
 				if type(DDRScorePolicyStoreItems) == "function" then DDRScorePolicyStoreItems(params.PSS, effMax / 5, shockMode == true and (effRaw - rawScore) / 5 or nil) end
-				auditMax, auditRaw = effMax, effRaw
 				-- Multiply integer weights before division: 29/50*100000 can round below 58000.
 				local A3Score = math.floor(effRaw * 100000 / effMax) * 10 - minusScore
 				varTable.Score = math.max(0, A3Score)

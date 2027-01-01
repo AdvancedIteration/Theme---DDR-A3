@@ -346,7 +346,6 @@ t[#t+1] = Def.ActorFrame {
 			if trans then return end
 			fired = true
 			pcall(function() timer:pause() end)
-			Trace("[StyleTimer] 時間切れ: タイトルへ戻ります")
 			top:Cancel()
 		end)
 	end,

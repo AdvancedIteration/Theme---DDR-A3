@@ -309,7 +309,6 @@ local function CaptureFrame()
 		if event.type ~= "InputEventType_FirstPress" then return true end
 		local gb = event.GameButton
 		if gb == "Back" or DeviceButtonOf(event)=="escape" then
-			Trace("[Shortcut] " .. mode .. " cancelled")
 			PlayPanelSound("_Screen cancel")
 			Close()
 			return true
@@ -334,13 +333,11 @@ local function CaptureFrame()
 				if binding~=nil and CheckCandidate(binding) then
 					PlayPanelSound("Common start")
 					ShortcutSet(target.action,target.pn,binding)
-					Trace("[Shortcut] confirmed "..target.pnShort.." "..target.action.." -> "..binding)
 					Close()
 				end
 			elseif pending~=nil and CheckCandidate(pending) then
 				PlayPanelSound("Common start")
 				ShortcutSet(target.action,target.pn,pending)
-				Trace("[Shortcut] confirmed "..target.pnShort.." "..target.action.." -> "..pending)
 				Close()
 			end
 			return true

@@ -26,31 +26,33 @@ function DDRRefreshSongAvailability()
             end
         end
         lastSetting = setting
-        Trace("[SongAvailability] disabled=" .. count)
     end
     return lastSetting .. "|DDRSeriesOnly=" .. tostring(ReadPrefFromFile("DDRSeriesOnly"))
 end
 
-function DDRIsSongAvailable(song)
+function DDRIsSongAvailable(song, seriesOnly)
     if not song then return false end
-    if ReadPrefFromFile("DDRSeriesOnly")=="On" and not DDRGroupParts(song:GetGroupName()) then return false end
+    if seriesOnly == nil then seriesOnly = ReadPrefFromFile("DDRSeriesOnly")=="On" end
+    if seriesOnly and not DDRGroupParts(song:GetGroupName()) then return false end
     if lastSetting == nil then DDRRefreshSongAvailability() end
     return not disabled[songPath(song:GetSongDir())]
 end
 
 function DDRSelectableSongs()
     DDRRefreshSongAvailability()
+    local seriesOnly = ReadPrefFromFile("DDRSeriesOnly")=="On"
     local result = {}
     for _, song in ipairs(SONGMAN:GetAllSongs() or {}) do
-        if DDRIsSongAvailable(song) then result[#result+1] = song end
+        if DDRIsSongAvailable(song, seriesOnly) then result[#result+1] = song end
     end
     return result
 end
 
 -- Course filtering is by owning group only; never inspect or exclude its songs.
-function DDRIsCourseAvailable(course)
+function DDRIsCourseAvailable(course, seriesOnly)
     if not course then return false end
-    if ReadPrefFromFile("DDRSeriesOnly")~="On" then return true end
+    if seriesOnly == nil then seriesOnly = ReadPrefFromFile("DDRSeriesOnly")=="On" end
+    if not seriesOnly then return true end
     local ok,group=pcall(function() return course:GetGroupName() end)
     if not ok or type(group)~="string" or group=="" then
         local got,path=pcall(function() return course:GetCourseDir() end)

@@ -51,7 +51,6 @@ local function Load(name)
 			end
 		end
 	else
-		Trace("[LangStr] Languages/" .. name .. ".ini が読めません。エンジンの言語で出します")
 	end
 	cache[name] = t
 	return t

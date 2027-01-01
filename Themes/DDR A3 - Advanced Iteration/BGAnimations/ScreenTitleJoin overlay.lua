@@ -23,7 +23,6 @@ local title=Def.ActorFrame {
             elapsed=elapsed+dt
             if elapsed>=20 then
                 leaving=true
-                Trace("[ArcadePay] idle title -> ScreenLogo")
                 SCREENMAN:SetNewScreen("ScreenLogo")
             end
         end)
