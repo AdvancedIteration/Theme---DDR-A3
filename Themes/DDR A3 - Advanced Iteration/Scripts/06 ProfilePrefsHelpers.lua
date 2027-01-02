@@ -63,6 +63,11 @@ function A.Play(group,name,value)
     -- OutFox 0.5.0 loses pan on overlapping playback copies. Restart
     -- only this sound on this side; the other player's voice stays intact.
     local ok,err=pcall(function()
+     -- An advance notice can open while the save confirmation is still sounding.
+     if id=='login notice' then
+      local frames=A.voices['profile start']
+      if frames and frames[pn] then frames[pn]:stop() end
+     end
      sound:stop()
      assert(sound:get():SetProperty('Pan',pan),'Pan property unsupported')
      sound:play()

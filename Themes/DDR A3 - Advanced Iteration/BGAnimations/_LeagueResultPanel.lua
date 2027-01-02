@@ -115,7 +115,7 @@ end
 
 local RANK_IMAGE = { up = "rankup.png", stay = "rankstay.png", down = "rankdown.png" }
 
-local t = Def.ActorFrame{
+local panel = Def.ActorFrame{
 	InitCommand=function(s)
 		s:visible(false)
 		s:xy(opts.x or 0, opts.y or 0)
@@ -134,13 +134,21 @@ local t = Def.ActorFrame{
 		end
 		if type(LeagueResultConsume) == "function" then pcall(LeagueResultConsume, id) end
 		s.noticeOnClosed=nil
-		s:visible(true)
+		s:GetChild("Page"):stoptweening():zoomy(1)
+		s:stoptweening():visible(true)
 		s:zoomy(0):linear(OPEN_SEC):zoomy(opts.zoom or 1)
 		s:playcommand("LeagueFill", { d = d })
 	end,
 	LeagueCloseCommand=function(s,p)
 		s.noticeOnClosed=p and p.onClosed
-		s:stoptweening():linear(OFF_SEC):zoomy(0):queuecommand("LeagueHide")
+		s:stoptweening()
+		if p and p.keepFrame then
+			s:GetChild("Page"):stoptweening():linear(OFF_SEC):zoomy(0)
+			s:sleep(OFF_SEC)
+		else
+			s:linear(OFF_SEC):zoomy(0)
+		end
+		s:queuecommand("LeagueHide")
 	end,
 	LeagueHideCommand=function(s)
 		s:stoptweening():visible(false)
@@ -159,18 +167,19 @@ local function Sprite(file, init)
 end
 
 -- フレーム
-t[#t+1] = Sprite(G .. "frame.png", function(s) s:zoomto(FRAME_W, FRAME_H) end)
+panel[#panel+1] = Sprite(G .. "frame.png", function(s) s:zoomto(FRAME_W, FRAME_H) end)
 
 -- 左上のタブ(結果発表 / Result)
 do
 	local p = Img(G .. LP .. "tabresult.png")
 	if p then
-		t[#t+1] = LoadActor(p)..{
+		panel[#panel+1] = LoadActor(p)..{
 			InitCommand=function(s) s:halign(0):valign(0):zoom(TAB_ZOOM):xy(LX(TAB_X), LY(TAB_Y)) end,
 		}
 	end
 end
 
+local t = Def.ActorFrame{ Name="Page" }
 -- 見出し / 罫線 / 開催期間
 t[#t+1] = Def.BitmapText{ Font = FONT, Name = "Title",
 	InitCommand=function(s)
@@ -328,4 +337,5 @@ t[#t+1] = Def.BitmapText{ Font = FONT, Name = "Total",
 	LeagueFillCommand=function(s, p) s:settext(string.format(TXT.total, p.d.score or 0)) end,
 }
 
-return t
+panel[#panel+1] = t
+return panel

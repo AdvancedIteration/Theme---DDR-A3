@@ -193,7 +193,7 @@ local function GraphFraction(value, data)
 	return LeagueGraphFraction(value, data.target, data.keep, data.adv, data.graphMax) or 0
 end
 
-local t = Def.ActorFrame{
+local panel = Def.ActorFrame{
 	-- IMPORTANT: **呼ぶ側が InitCommand を `..{}` で付けてはいけない**(`..` は上書き)。
 	--   位置・大きさ・描画順は引数(x / y / zoom / draworder)で渡すこと。
 	InitCommand=function(s)
@@ -205,18 +205,25 @@ local t = Def.ActorFrame{
 	-- 値を取って出す。取れなければ何もしない(= 開催していない / ゲスト)。
 	LeagueShowCommand=function(s, params)
 		local id = params and params.id
-		if type(LeaguePanelData) ~= "function" then
- return
-		end
-		local ok, d = pcall(LeaguePanelData, id)
-		if not ok or type(d) ~= "table" then
-			return
+		local d = params and params.nextSeason
+		if not d then
+			if type(LeaguePanelData) ~= "function" then return end
+			local ok, data = pcall(LeaguePanelData, id)
+			if not ok or type(data) ~= "table" then return end
+			d = data
 		end
 		-- 再表示前に古い退場とLeagueHideの予約を取り消す。
 		s:stoptweening():visible(true)
 		s.noticeOnClosed=nil
 		-- IMPORTANT: 親の zoom を掛けているので、戻す先は 1 ではなく **opts.zoom**。
-		s:zoomy(0):linear(OPEN_SEC):zoomy(opts.zoom or 1)
+		local page = s:GetChild("Page"):stoptweening()
+		if params and params.nextSeason then
+			s:zoomy(opts.zoom or 1)
+			page:zoomy(0):linear(OPEN_SEC):zoomy(1)
+		else
+			page:zoomy(1)
+			s:zoomy(0):linear(OPEN_SEC):zoomy(opts.zoom or 1)
+		end
 		s:playcommand("LeagueFill", { d = d })
 		if LEAGUE_PANEL_SOUND then s:playcommand("LeagueSound") end
 	end,
@@ -246,18 +253,19 @@ local function Sprite(file, init)
 end
 
 -- フレーム(この 1 枚がパネルの外形)
-t[#t+1] = Sprite("frame.png", function(s) s:zoomto(FRAME_W, FRAME_H) end)
+panel[#panel+1] = Sprite("frame.png", function(s) s:zoomto(FRAME_W, FRAME_H) end)
 
 -- 左上のタブ(開催中! / Now Open!)。**原寸**
 do
 	local p = Img(LP .. "open.png")
 	if p then
-		t[#t+1] = LoadActor(p)..{
+		panel[#panel+1] = LoadActor(p)..{
 			InitCommand=function(s) s:halign(0):valign(0):zoom(TAB_ZOOM):xy(LX(TAB_X), LY(TAB_Y)) end,
 		}
 	end
 end
 
+local t = Def.ActorFrame{ Name="Page" }
 -- 見出しと開催期間
 t[#t+1] = Def.BitmapText{ Font = FONT, Name = "Title",
 	InitCommand=function(s)
@@ -433,4 +441,5 @@ if LEAGUE_PANEL_SOUND then
 	}
 end
 
-return t
+panel[#panel+1] = t
+return panel

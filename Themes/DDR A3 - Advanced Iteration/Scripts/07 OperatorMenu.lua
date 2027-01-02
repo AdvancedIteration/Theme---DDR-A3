@@ -39,7 +39,7 @@ end
 function O.AdvancedLines()
     local rows="2,8,10"
     if O.HasPref("FastLoadAdditionalSongs") then rows=rows..",11" end
-    rows=rows..",12,13"
+    rows=rows..",13"
     if O.Is05() and O.HasPref("ImageCacheOnDemand") then rows=rows..",ICOD" end
     return rows
 end

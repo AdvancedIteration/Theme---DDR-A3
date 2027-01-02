@@ -82,8 +82,9 @@ for _,name in ipairs(GetAllCharacterNames() or {}) do
     if name~="None" and name~="Random" and modelExists(name) then randomNames[#randomNames+1]=name end
 end
 local function randomCharacter() if #randomNames>0 then return randomNames[math.random(#randomNames)] end end
-local requested={}
-for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
+local requested,randomMate={},{}
+local players=GAMESTATE:GetEnabledPlayers()
+for _,pn in ipairs(players) do
     local name=GAMESTATE:IsDemonstration() and "Random" or CharacterReadPref(pn)
     if name=="Random" then
         name=randomCharacter()
@@ -94,18 +95,25 @@ for _,pn in ipairs(GAMESTATE:GetEnabledPlayers()) do
         requested[#requested+1]=name
     end
 end
+-- The dedicated pair may re-draw a random extra, never a player's choice.
+local solo=#players==1 and #requested==1
 if not GAMESTATE:IsDemonstration() then
     for i=1,3 do
         local name=GetUserPref("Mate"..i)
-        if name=="Random" then name=randomCharacter() end
+        if name=="Random" then
+            name=randomCharacter()
+            if solo and name then randomMate[#requested+1]=true end
+        end
         if name and name~="None" then requested[#requested+1]=name end
     end
 end
 Listed,Gender,Size={},{},{}
-for _,name in ipairs(requested) do
+local randomSecond
+for index,name in ipairs(requested) do
     local gender=info(name,"Genre");local size=tonumber(info(name,"Size"))
     if modelExists(name) and motions.Materials("/Characters/"..name.."/model.txt") and (gender=="F" or gender=="M" or gender=="R") and size and size==size and size>0 and size<math.huge then
         Listed[#Listed+1]=name;Gender[#Gender+1]=gender;Size[#Size+1]=size
+        if #Listed==2 then randomSecond=randomMate[index] end
     end
 end
 if #Listed==0 then return t end
@@ -120,6 +128,7 @@ if type(extra)=="table" and extra.dedicated then
     for i,name in ipairs(Listed) do
         cast[i]={name=name,gender=Gender[i],size=Size[i]}
     end
+    if randomSecond then cast[2].randomMate=true end
     local ok,rig,label=pcall(extra.build,cast)
     if ok and rig and type(extra.pair)=="table" and #extra.pair==2 then
         Motion=label

@@ -1,5 +1,7 @@
 -- 408x252 approved notice frame. Shared by P1/P2; all coordinates are frame pixels.
 local pn,opts=... opts=opts or {}
+local OPEN_SEC,CLOSE_SEC=.15,.1
+local WINDOW_Y=13
 local function graphic(file) return THEME:GetPathG('',file) end
 -- The league frame has a 364x206 window at (21,36) and a printed 01/01.
 -- Only content notices cover the printed counter and draw the actual page.
@@ -67,7 +69,6 @@ end
 local function fill(self,p)
     for _,a in pairs(self:GetChildren()) do a:visible(false) end
     local page=p.page if not page or #page.items==0 then return end
-    local count,total=p.index or 1,p.total or 1
     local kind=page.kind
     local style=kind=='event' and 'folder' or kind
     if kind=='music' then
@@ -77,10 +78,7 @@ local function fill(self,p)
     local fg=rgba(dark and '#FFFFFF' or '#142C49')
     local muted=rgba(dark and '#D5D7DE' or '#34435B')
     local accent=rgba(accents[style])
-    self:GetChild('Frame'):visible(true)
-    self:GetChild('CounterMask'):visible(true)
     self:GetChild('Background'):pause():setstate(bgIndex[style]):visible(true)
-    self:GetChild('Count'):settext(string.format('%02d/%02d',count,total)):visible(true)
     local w=strings[language]
     if kind=='event' then
         local event=page.items[1]
@@ -153,31 +151,53 @@ local function fill(self,p)
         if total>n then text(self,'Footer',string.format(w.other,total-n),-1,90,16,350,accent,.5) end
     end
 end
-local t=Def.ActorFrame{
+local panel=Def.ActorFrame{
     Name='ContentNotice'..ToEnumShortString(pn),
     InitCommand=function(s) s:xy(opts.x or 0,opts.y or 0):zoom(opts.zoom or .667):draworder(opts.draworder or 210):visible(false) end,
-    ContentShowCommand=function(s,p) s.noticeOnClosed=nil s:stoptweening():visible(true) fill(s,p) s:zoomy(0):linear(.15):zoomy(opts.zoom or .667) end,
+    ContentShowCommand=function(s,p)
+        s.noticeOnClosed=nil
+        s:stoptweening():zoomy(opts.zoom or .667):visible(true)
+        s:GetChild('Count'):settext(string.format('%02d/%02d',p.index or 1,p.total or 1))
+        local window=s:GetChild('Window')
+        fill(window:GetChild('Page'),p)
+        window:stoptweening():zoomy(0):linear(OPEN_SEC):zoomy(1)
+    end,
     ContentCloseCommand=function(s,p)
         s.noticeOnClosed=p and p.onClosed
-        s:stoptweening():linear(.1):zoomy(0):queuecommand('ContentHide')
+        local window=s:GetChild('Window')
+        s:stoptweening()
+        if p and p.keepFrame then
+            window:stoptweening():linear(CLOSE_SEC):zoomy(0)
+            s:sleep(CLOSE_SEC)
+        else
+            window:stoptweening()
+            s:linear(CLOSE_SEC):zoomy(0)
+        end
+        s:queuecommand('ContentHide')
     end,
     ContentHideCommand=function(s)
         s:visible(false)
         local done=s.noticeOnClosed s.noticeOnClosed=nil
         if done then done() end
     end,
-    OffCommand=function(s) s:stoptweening():sleep(.3):linear(.1):zoomy(0) end,
+    OffCommand=function(s) s:stoptweening():sleep(.3):linear(CLOSE_SEC):zoomy(0) end,
     Def.Sprite{Name='Frame',Texture=graphic('GoldenLeague/advance_Frame-'..frame..'.png'),
         InitCommand=function(s) s:zoomto(408,252) end},
+    -- The frame PNG has a transparent window. Keep the profile behind it covered during the swap.
+    Def.Quad{InitCommand=function(s) s:xy(-1,WINDOW_Y):zoomto(364,206):diffuse(rgba('#000000')) end},
     Def.Quad{Name='CounterMask',InitCommand=function(s) s:xy(-142,-107):zoomto(80,22):diffuse(rgba('#000000')) end},
+    Def.BitmapText{Name='Count',Font='GrooveRadar numbers',InitCommand=function(s) s:xy(-142,-107):zoom(.96) end},
+}
+-- Keep artwork in frame coordinates but scale around the centre of the inner window.
+local t=Def.ActorFrame{
+    Name='Page',InitCommand=function(s) s:y(-WINDOW_Y) end,
     Def.Sprite{Name='Background',Texture=graphic('ContentNotice/Backdrop 2x3.png'),
-        InitCommand=function(s) s:pause():xy(-1,13):zoomto(364,206) end},
+        InitCommand=function(s) s:pause():xy(-1,WINDOW_Y):zoomto(364,206) end},
     Def.Sprite{Name='Heading',Texture=graphic('ContentNotice/Heading 2x11.png'),
         InitCommand=function(s) s:pause():xy(-1,-65):zoomto(364,50) end},
     -- Match the wheel, including JP/KR fallback glyphs, even in other locales.
     Def.BitmapText{Name='EventTitle',Font='Japanese/_dfghsgothic-w9 20px'},
     Def.BitmapText{Name='EventHeading',Font=font(),InitCommand=function(s) s:shadowlength(2) end},
-    Def.BitmapText{Name='Count',Font='GrooveRadar numbers',InitCommand=function(s) s:xy(-142,-107):zoom(.96) end},
 }
 for i=1,4 do
     t[#t+1]=Def.Sprite{Name='Image'..i}
@@ -185,4 +205,8 @@ for i=1,4 do
 end
 for _,name in ipairs({'Kicker','Artist','Footer','Label1','Label2'}) do t[#t+1]=Def.BitmapText{Name=name,Font=font()} end
 for i=1,2 do t[#t+1]=Def.BitmapText{Name='Level'..i,Font='BreakNumber',InitCommand=function(s) s:zoom(.32):diffuse(rgba('#F1D3FF')) end} end
-return t
+panel[#panel+1]=Def.ActorFrame{
+    Name='Window',InitCommand=function(s) s:y(WINDOW_Y) end,
+    t,
+}
+return panel

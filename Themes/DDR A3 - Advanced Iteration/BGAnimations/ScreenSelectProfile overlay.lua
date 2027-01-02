@@ -1302,7 +1302,8 @@ local function LoginLeagueGate(pn)
             local name = d.mode == 'result' and 'LeagueResult' or 'LeaguePanel'
             local panel = self:GetParent():GetChild(name .. ToEnumShortString(pn))
             if not panel then return end
-            panel:playcommand('LeagueShow', {id = d.id})
+            panel:playcommand('LeagueShow', {id = d.id, nextSeason = d.nextSeason})
+            d.nextSeason = nil
             d.shown, d.open, d.closing = true, true, false
             d.readyAt = GetTimeSinceStart() + LEAGUE_OPEN_SECONDS + LEAGUE_MIN_DISPLAY
             MESSAGEMAN:Broadcast('LoginNotice',{Player=pn})
@@ -1317,23 +1318,39 @@ local function LoginLeagueGate(pn)
             self:stoptweening()
             local root = self:GetParent()
             d.open,d.closing=false,true
-            DDRSideSound.Play('Profile','Start',pn)
+            -- Consecutive notices share the frame sound policy even on auto-advance.
+            local moreContent = d.mode=='content' and (d.pageIndex < #d.pages or d.nextMode)
+            if d.shown and (d.done or (not moreContent and d.mode~='result')) then
+                DDRSideSound.Play('Profile','Start',pn)
+            end
             d.closeToken=(d.closeToken or 0)+1
             local token=d.closeToken
+            -- Decide before shrinking. The result and next season use the same tall frame.
+            local keepFrame = not d.done and d.mode=='content' and d.pageIndex < #d.pages
+            if not d.done and d.mode=='result' and type(LeaguePanelData)=='function' then
+                local ok, data = pcall(LeaguePanelData, d.id)
+                if ok and type(data)=='table' then
+                    d.nextSeason = data
+                    keepFrame = true
+                end
+            end
             local function closed()
-                if Decided[pn]==d and d.closing and d.closeToken==token then self:queuecommand('LeagueGateClosed') end
+                if Decided[pn]~=d or not d.closing or d.closeToken~=token then return end
+                -- Swap matching frames in the same draw, without a blank frame between pages.
+                if keepFrame then self:playcommand('LeagueGateClosed')
+                else self:queuecommand('LeagueGateClosed') end
             end
             if d.mode=='content' then
                 local panel=root:GetChild('ContentNotice'..ToEnumShortString(pn))
                 -- A timeout during connection may close a queued, unseen page.
                 if d.shown then ContentNotices.Consume(d.id,d.pages[d.pageIndex]) end
-                if panel then panel:playcommand('ContentClose',{onClosed=closed}) else closed() end
+                if panel then panel:playcommand('ContentClose',{onClosed=closed,keepFrame=keepFrame}) else closed() end
                 return
             end
             -- 次に開く開催案内まで閉じると、残ったLeagueHideが再表示後に実行される。
             local name = d.mode == 'result' and 'LeagueResult' or 'LeaguePanel'
             local panel = root:GetChild(name .. ToEnumShortString(pn))
-            if panel then panel:playcommand('LeagueClose',{onClosed=closed}) else closed() end
+            if panel then panel:playcommand('LeagueClose',{onClosed=closed,keepFrame=keepFrame}) else closed() end
         end,
         LeagueGateClosedCommand = function(self)
             local d = Decided[pn]
@@ -1357,10 +1374,9 @@ local function LoginLeagueGate(pn)
                 return
             end
             if d.done or d.mode ~= 'result' then return end
-            local ok, nextData = false, nil
-            if type(LeaguePanelData) == 'function' then ok, nextData = pcall(LeaguePanelData, d.id) end
-            if not ok or type(nextData) ~= 'table' then
-                Trace('[LeagueGate] next-season unavailable id=' .. tostring(d.id) .. ' ok=' .. tostring(ok))
+            if not d.nextSeason then
+                DDRSideSound.Play('Profile','Start',pn)
+                Trace('[LeagueGate] next-season unavailable id=' .. tostring(d.id))
                 return
             end
             d.mode, d.shown, d.open = 'open', false, false
@@ -1463,7 +1479,9 @@ local t = Def.ActorFrame {
                 -- 新規登録の完了はカードを再度かざした操作ではない。最初のカード受付時だけ鳴らす。
                 if not params.ddrRegister then MESSAGEMAN:Broadcast("LoginCardTouched",{Player=pn}) end
             else
-                MESSAGEMAN:Broadcast("StartButton",{Player=pn})
+                -- The gate handles the final close. Opening a queued notice plays only its cue.
+                local opening = notice and notice.mode and not notice.shown
+                MESSAGEMAN:Broadcast("StartButton",{Player=pn, noProfileSound=opening or (notice and notice.open), noStartSound=opening})
             end
             local d = Decided[pn]
             local frame = self:GetChild('P' .. ((pn == PLAYER_1) and 1 or 2) .. 'Frame')
